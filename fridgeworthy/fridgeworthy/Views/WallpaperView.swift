@@ -4,6 +4,7 @@ import Photos
 
 struct WallpaperView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(AuthService.self) private var authService
     @State private var viewModel = WallpaperGenerationViewModel()
     @State private var saveState: SaveState = .idle
 
@@ -96,7 +97,7 @@ struct WallpaperView: View {
 
             FWButton(title: "Generate Wallpaper", icon: "wand.and.stars") {
                 Task {
-                    viewModel.generate(for: child, style: style, period: period, context: modelContext)
+                    viewModel.generate(for: child, style: style, period: period, authService: authService, context: modelContext)
                 }
             }
             .padding(.horizontal, FW.Spacing.xl)
@@ -249,12 +250,19 @@ struct WallpaperView: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(FW.Color.ink2)
 
-            FWButton(title: "Try Again", icon: "arrow.clockwise") {
-                Task {
-                    viewModel.generate(for: child, style: style, period: period, context: modelContext)
+            if authService.currentUserID == nil {
+                FWButton(title: "Sign In", icon: "person.crop.circle") {
+                    Task { await authService.signOut() }
                 }
+                .padding(.horizontal, FW.Spacing.xl)
+            } else {
+                FWButton(title: "Try Again", icon: "arrow.clockwise") {
+                    Task {
+                        viewModel.generate(for: child, style: style, period: period, authService: authService, context: modelContext)
+                    }
+                }
+                .padding(.horizontal, FW.Spacing.xl)
             }
-            .padding(.horizontal, FW.Spacing.xl)
 
             Spacer()
         }

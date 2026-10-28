@@ -8,7 +8,7 @@ The iOS app calls `generate-wallpaper` and polls `check-wallpaper`. The first fu
 2. Run `supabase db push` to apply `006_openai_wallpaper_jobs.sql`.
 3. Set `OPENAI_API_KEY` as a Supabase Edge Function secret for that project in the Supabase dashboard. The function also accepts the existing `Openai` secret name. Never put the key in the iOS app, repository, or a command saved in shell history. The project may need OpenAI API organization verification for GPT Image access.
 4. Deploy both functions: `supabase functions deploy generate-wallpaper check-wallpaper`.
-5. In a signed-in build, add two or three artworks to one child, open Hand up art, choose that period and Watercolor Garden, and generate. Check that the wallpaper row transitions `processing → complete`, the preview loads, and Save to Photos works. Repeat with a period containing no artwork; it should show a clear error.
+5. In a signed-in build, add a new child and two or three artworks, open Hand up art, choose that period and Watercolor Garden, and generate. Check that the wallpaper row transitions `processing → complete`, the preview loads, and Save to Photos works. Repeat with a period containing no artwork; it should show a clear error. The debug "Preview without signing in" mode does not upload children or artwork; use its visible email sign-in control for this test.
 
 The original collage is rendered by the app and does not call OpenAI. The server selects at most 16 artworks, evenly spread through a larger collection, because the Image Edits API accepts at most 16 input images. The database records the exact IDs sent to OpenAI. A second request for the same child, style, and period reuses a processing or complete job. A failed job can be retried.
 

@@ -112,10 +112,17 @@ struct SignInView: View {
                     .lineSpacing(3)
                     .frame(maxWidth: 300)
 
+                #if DEBUG
+                Text("Sign in with email to upload artwork and generate wallpapers.")
+                    .font(FW.Font.keepsake(15))
+                    .italic()
+                    .foregroundStyle(FW.Color.onboardingInk)
+                #else
                 Text("Continue with Apple to open your fridge.")
                     .font(FW.Font.keepsake(15))
                     .italic()
                     .foregroundStyle(FW.Color.onboardingInk)
+                #endif
             }
         }
     }
@@ -148,6 +155,13 @@ struct SignInView: View {
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .shadow(color: FW.Color.ink.opacity(0.16), radius: 12, y: 8)
 
+            #if DEBUG
+            Button("Sign in with email for testing") {
+                showDebugEmailSignIn = true
+            }
+            .font(FW.Font.caption(14, weight: .medium))
+            #endif
+
             Button {
                 errorMessage = nil
                 entryMode = entryMode == .newParent ? .returningParent : .newParent
@@ -177,9 +191,9 @@ struct SignInView: View {
             authService.continueWithoutAuthentication()
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: "apple.logo")
+                Image(systemName: "eye")
                     .font(.system(size: 24, weight: .medium))
-                Text("Continue with Apple")
+                Text("Preview without signing in")
                     .font(.system(size: 23, weight: .medium))
             }
             .foregroundStyle(.white)
@@ -187,8 +201,7 @@ struct SignInView: View {
             .background(.black)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Continue with Apple")
-        .accessibilityHint("Prototype only: opens the main app without signing in")
+        .accessibilityHint("Artwork and wallpapers in preview mode stay on this device")
         #else
         SignInWithAppleButton(.continue) { request in
             request.requestedScopes = [.email, .fullName]
