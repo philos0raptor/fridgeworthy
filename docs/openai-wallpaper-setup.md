@@ -6,7 +6,7 @@ The iOS app calls `generate-wallpaper` and polls `check-wallpaper`. The first fu
 
 1. Use the Supabase project whose URL is configured in the iOS app's gitignored `Secrets.swift`. Link this checkout with `supabase link --project-ref <project-ref>`.
 2. Run `supabase db push` to apply `006_openai_wallpaper_jobs.sql`.
-3. Set `OPENAI_API_KEY` as a Supabase Edge Function secret for that project in the Supabase dashboard. Never put the key in the iOS app, repository, or a command saved in shell history. The project may need OpenAI API organization verification for GPT Image access.
+3. Set `OPENAI_API_KEY` as a Supabase Edge Function secret for that project in the Supabase dashboard. The function also accepts the existing `Openai` secret name. Never put the key in the iOS app, repository, or a command saved in shell history. The project may need OpenAI API organization verification for GPT Image access.
 4. Deploy both functions: `supabase functions deploy generate-wallpaper check-wallpaper`.
 5. In a signed-in build, add two or three artworks to one child, open Hand up art, choose that period and Watercolor Garden, and generate. Check that the wallpaper row transitions `processing → complete`, the preview loads, and Save to Photos works. Repeat with a period containing no artwork; it should show a clear error.
 

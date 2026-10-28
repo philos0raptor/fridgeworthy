@@ -7,7 +7,8 @@ declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void };
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
+// Accept the dashboard-created secret name while preferring the conventional name.
+const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY") || Deno.env.get("Openai");
 const MODEL = "gpt-image-2.5-sunburst";
 const IMAGE_SIZE = "1024x2208";
 
