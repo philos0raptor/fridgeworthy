@@ -101,6 +101,12 @@ struct WallpaperView: View {
             }
             .padding(.horizontal, FW.Spacing.xl)
 
+            Text("Selected artwork is sent to OpenAI to create this wallpaper.")
+                .font(FW.Font.caption(12))
+                .foregroundStyle(FW.Color.ink3)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, FW.Spacing.xl)
+
             Spacer()
         }
         .padding(.horizontal, FW.Spacing.md)
@@ -117,7 +123,7 @@ struct WallpaperView: View {
             Text("Creating your wallpaper...")
                 .font(FW.Font.sectionTitle())
 
-            Text("This usually takes 15-30 seconds")
+            Text("This may take a few minutes")
                 .font(FW.Font.body(15))
                 .foregroundStyle(FW.Color.ink3)
 

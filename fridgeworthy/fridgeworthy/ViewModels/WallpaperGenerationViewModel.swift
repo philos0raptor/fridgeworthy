@@ -50,7 +50,7 @@ final class WallpaperGenerationViewModel {
     private static let maxConsecutivePollFailures = 3
 
     private func pollForCompletion(jobID: UUID, job: GenerationJob, child: Child, style: StyleTemplate, context: ModelContext) async {
-        let maxAttempts = 60
+        let maxAttempts = 180
         var consecutiveFailures = 0
 
         for _ in 0..<maxAttempts {
@@ -114,7 +114,7 @@ final class WallpaperGenerationViewModel {
 
         // Timeout
         if !Task.isCancelled {
-            errorMessage = "Generation timed out. Please try again."
+            errorMessage = "Generation is taking longer than expected. Please check your wallpapers again shortly."
             generationStatus = .failed
             isGenerating = false
         }

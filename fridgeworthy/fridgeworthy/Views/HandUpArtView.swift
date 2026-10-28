@@ -317,7 +317,7 @@ struct HandUpArtView: View {
             choiceCard(
                 icon: "sparkles",
                 title: "Styled wallpaper",
-                detail: "A new scene inspired by their art’s colors and story."
+                detail: "Their drawings combined in one refined composition."
             ) {
                 showStylePicker = true
             }
