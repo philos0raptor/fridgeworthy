@@ -69,7 +69,7 @@ final class SupabaseService {
     /// outside your own prefix is rejected by Postgres rather than trusted from the client.
     func uploadArtwork(imageData: Data, childID: UUID, contentType: String = "image/png", fileExtension: String = "png") async throws -> String {
         let profileID = try await client.auth.session.user.id
-        let path = "\(profileID.uuidString)/\(childID.uuidString)/\(UUID().uuidString).\(fileExtension)"
+        let path = "\(profileID.uuidString.lowercased())/\(childID.uuidString.lowercased())/\(UUID().uuidString.lowercased()).\(fileExtension)"
 
         try await client.storage.from("artworks")
             .upload(path, data: imageData, options: .init(contentType: contentType))
