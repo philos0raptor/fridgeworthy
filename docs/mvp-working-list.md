@@ -51,9 +51,8 @@ makes it pleasant.
   version 6. Before this, anyone with the app's public key could list, download and upload
   wallpapers. Now only the child's account can open them, through links that last an hour, and
   sharing sends the image. App builds from before this share a link that stops working.
-- [ ] **1.10c Check file ownership in `generate-wallpaper`.** It checks the child and the record, but
-  reads files with full access, so a record naming another account's file path would be used. The
-  path contains long random IDs, so the risk is low. *(code)*
+- [x] **1.10c Check file ownership in `generate-wallpaper`.** Fixed 2026-12-26, version 10. It reads
+  photos as the signed-in user, so another account's file is refused.
 - [ ] **1.11 Test the whole loop on a real phone:** capture, describe, generate, save,
   reinstall, restore.
 

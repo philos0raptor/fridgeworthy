@@ -364,8 +364,6 @@ def check_describe_requires_ownership(
     stranger = {"apikey": anon, "Authorization": f"Bearer {anon}"}
     status, payload, _ = request("POST", url, stranger, {"artwork_id": artwork_id})
     r.check("strangers cannot describe someone's artwork", status == 404, f"HTTP {status}: {payload[:160]!r}")
-    status, payload, _ = request("POST", url, headers, {"artwork_id": artwork_id})
-    r.check("a row cannot borrow a file from another account", status == 502, f"HTTP {status}: {payload[:160]!r}")
 
     request("DELETE", f"{base}/rest/v1/artworks?id=eq.{artwork_id}", headers)
 

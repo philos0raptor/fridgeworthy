@@ -22,7 +22,7 @@ interface RequestBody {
 
 type ArtworkRow = { id: string; image_url: string };
 type StyleRow = { id: string; slug: string; name: string; description: string };
-type SupabaseAdmin = ReturnType<typeof createClient>;
+type SupabaseClient = ReturnType<typeof createClient>;
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -146,7 +146,7 @@ serve(async (req) => {
     }
 
     EdgeRuntime.waitUntil(
-      renderWallpaper(supabase, wallpaper.id, child.profile_id, artworks, style as StyleRow),
+      renderWallpaper(supabase, userClient, wallpaper.id, child.profile_id, artworks, style as StyleRow),
     );
     return json({ wallpaper_id: wallpaper.id, status: "processing" });
   } catch (error) {
@@ -155,7 +155,8 @@ serve(async (req) => {
 });
 
 async function renderWallpaper(
-  supabase: SupabaseAdmin,
+  supabase: SupabaseClient,
+  userClient: SupabaseClient,
   wallpaperID: string,
   profileID: string,
   artworks: ArtworkRow[],
@@ -177,7 +178,9 @@ async function renderWallpaper(
       .map((byte) => byte.toString(16).padStart(2, "0")).join(""));
 
     for (const [index, artwork] of artworks.entries()) {
-      const { data: blob, error } = await supabase.storage.from("artworks")
+      // Read as the caller: users write their own artwork rows, so a row's path could name
+      // another family's photo. The storage policy refuses anything outside their folder.
+      const { data: blob, error } = await userClient.storage.from("artworks")
         .download(artwork.image_url);
       if (error || !blob) throw new Error(`Could not read artwork ${index + 1}`);
       if (blob.size > 50_000_000) throw new Error("An artwork image is too large");
