@@ -4,8 +4,8 @@ From a hands-on test on 2026-12-26: iPhone 18 Pro simulator, Debug build, branch
 `feature/settings-theme` including its uncommitted changes.
 
 **How each item was found:** *seen* = happened in the running app. *code* = read in the source,
-not reproduced. The backend was paused during the app test; it was resumed afterwards and only checked
-read-only.
+not reproduced. The backend was paused during the first app test; the full loop was run once after it
+was resumed.
 
 Work top to bottom. Phase 1 makes the core loop real, phase 2 makes it submittable, phase 3
 makes it pleasant.
@@ -36,7 +36,13 @@ makes it pleasant.
   `main` until this branch lands there.
 - [x] **1.9 Fix the style picker on existing installs.** An empty server list now counts as a failed
   sync, and missing styles are added.
-- [ ] **1.9b Sign in and run one real generation** now the backend is up.
+- [x] **1.9b Sign in and run one real generation.** Done 2026-12-26 with a new email test account:
+  upload, description, Watercolor wallpaper (29 seconds, 1024x2208) and Save to Photos all worked.
+- [ ] **1.9c Use every selected artwork, or say which are missing.** The app said "Using 2 artworks"
+  but only one had uploaded, so the wallpaper used one. Upload the rest first or show the true
+  count. *(seen)*
+- [ ] **1.9d Allow a fresh wallpaper after adding art.** The server returns the existing wallpaper
+  for the same child, style and week, even if new art was added since. *(code)*
 - [ ] **1.10 Close the backend holes.** `describe-artwork` does not check who owns the artwork.
   The live policies let any caller insert into the `wallpapers` bucket, which is public.
   *(ownership in code, policy confirmed live)*
@@ -65,6 +71,8 @@ makes it pleasant.
   "All" chip, today's date, and the add and Hand up art buttons. *(seen)*
 - [ ] **3.4 Large text.** Child names are cut in half and notes truncate to one line. *(seen)*
 - [ ] **3.5 Camera screen layout.** White bars, and controls cut off. *(seen)*
+- [ ] **3.5b Wallpaper result layout.** The preview spills out of its phone frame and behind the
+  Save button, and the background has mismatched white bands. *(seen)*
 - [ ] **3.6 Collage result.** It appears below the fold so the button seems dead, two pieces leave
   mostly blank cards, and there is no share button. *(seen)*
 - [ ] **3.7 Wallpaper history.** Finished wallpapers cannot be found again. *(code)*
@@ -81,6 +89,9 @@ makes it pleasant.
 
 - [ ] **4.1 Run the offline tests in CI.** They exist, but CI only builds the app and runs the
   backend checks. All 12 Swift logic tests and 3 Node tests pass.
+- [ ] **4.1b Turn the backend tests on.** The repo has no secrets, so CI skips them and still shows
+  a pass. Add `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `TEST_ACCOUNT_EMAIL` and
+  `TEST_ACCOUNT_PASSWORD`.
 - [ ] **4.2 Fix or update the 3 failing UI contract checks.** Two also fail on the last commit;
   `check_settings` fails only with the current uncommitted changes.
 - [ ] **4.3 Add an Xcode test target** (issue 18).
@@ -90,6 +101,6 @@ makes it pleasant.
 
 ## Not tested
 
-Real sign-in, upload, sync, AI description, generation and purchases; a real
-camera capture; reminder delivery; memory fonts; monthly collections; VoiceOver navigation;
-landscape and iPad.
+Sign in with Apple; purchases; a real camera capture; reminder delivery; memory fonts; monthly
+collections; wallpapers from several drawings; VoiceOver navigation; landscape and iPad; a real
+phone.
