@@ -20,9 +20,8 @@ makes it pleasant.
   in on a device and a `profiles` row appears. *(code)*
 - [x] **1.3 Shrink images before saving and uploading.** Prepared images are now JPEGs of at most
   3 MB and 2560 px. The same photo went from 22 MB to 1.6 MB.
-- [ ] **1.3b Deploy the updated `describe-artwork`.** It now reads the real image type. The live
-  version still labels everything PNG, so descriptions of the new JPEGs should fail until this is
-  deployed. Merge PR 30 first: it holds the rest of the live version.
+- [x] **1.3b Deploy the updated `describe-artwork`.** Live as version 6 on 2026-12-26, including
+  PR 30's colour palette. It starts and rejects bad requests; a real description is still untested.
 - [x] **1.4 Strip location data.** Removed before saving and uploading, and when older unsynced
   photos are retried.
 - [ ] **1.4b Clean up older photos.** Originals already in the cloud, or saved on phones by earlier
