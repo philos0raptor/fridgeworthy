@@ -5,6 +5,14 @@ struct RootView: View {
     @Environment(AuthService.self) private var authService
     @Environment(RevenueCatService.self) private var revenueCatService
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var hasRestoredSession = false
+    @State private var restoredAuthenticatedSession = false
+    @State private var showsEntryOverlay = true
+    @State private var showsBlankTransition = false
+    @State private var revealProgress: CGFloat = 0
+    @State private var revealTask: Task<Void, Never>?
 
     // DEBUG-only local bypass. Never compiled into Release builds.
     //
@@ -19,25 +27,88 @@ struct RootView: View {
     #endif
 
     var body: some View {
-        Group {
+        ZStack {
             if debugSkipAuth || authService.isAuthenticated {
                 MainTabView()
-            } else {
-                SignInView()
+                    .allowsHitTesting(!showsEntryOverlay || debugSkipAuth)
+                    .accessibilityHidden(showsEntryOverlay && !debugSkipAuth)
+            }
+
+            if showsEntryOverlay && !debugSkipAuth {
+                entryOverlay
+                    .transition(.opacity)
+                    .allowsHitTesting(!authService.isAuthenticated)
+                    .accessibilityHidden(authService.isAuthenticated)
             }
         }
         .statusBarHidden(true)
         .task {
             await authService.restoreSession()
+            restoredAuthenticatedSession = authService.isAuthenticated
+            hasRestoredSession = true
+            if authService.isAuthenticated {
+                revealProgress = 1
+                showsEntryOverlay = false
+            }
             if authService.isAuthenticated, let userID = authService.currentUserID {
                 ensureLocalProfile(userID: userID)
                 await revenueCatService.checkSubscriptionStatus()
+            }
+        }
+        .onChange(of: authService.isAuthenticated) { _, isAuthenticated in
+            guard hasRestoredSession else { return }
+
+            if isAuthenticated {
+                if restoredAuthenticatedSession {
+                    revealProgress = 1
+                    showsEntryOverlay = false
+                    return
+                }
+                revealProgress = 0
+                showsBlankTransition = true
+                revealTask?.cancel()
+                revealTask = Task {
+                    try? await Task.sleep(for: .milliseconds(320))
+                    guard !Task.isCancelled, authService.isAuthenticated else { return }
+
+                    withAnimation(.easeInOut(duration: reduceMotion ? 0.3 : 1.15)) {
+                        revealProgress = 1
+                    } completion: {
+                        if authService.isAuthenticated {
+                            showsEntryOverlay = false
+                        }
+                    }
+                }
+            } else {
+                revealTask?.cancel()
+                revealTask = nil
+                restoredAuthenticatedSession = false
+                showsBlankTransition = false
+                revealProgress = 0
+                showsEntryOverlay = true
             }
         }
         .onAppear {
             if debugSkipAuth {
                 SeedDataService.seedIfNeeded(modelContext: modelContext)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var entryOverlay: some View {
+        if showsBlankTransition {
+            if reduceMotion {
+                FW.Color.paper
+                    .ignoresSafeArea()
+                    .opacity(1 - revealProgress)
+            } else {
+                FW.Color.paper
+                    .ignoresSafeArea()
+                    .mask(SignInDirectionalWarp(progress: revealProgress))
+            }
+        } else {
+            SignInView()
         }
     }
 

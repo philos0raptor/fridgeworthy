@@ -24,6 +24,7 @@ final class CaptureViewModel {
     private var originalImageData: Data?
     private var pendingArtwork: Artwork?
     private let supabaseService = SupabaseService.shared
+    private static var memoryUploadTasks: [UUID: Task<Void, Never>] = [:]
 
     /// Inserts a daily-memory photo locally before starting its remote upload.
     /// A failed upload never removes the keepsake from the family calendar.
@@ -64,8 +65,10 @@ final class CaptureViewModel {
         context.insert(artwork)
         try? context.save()
 
-        Task {
+        let uploadTask = Task {
+            defer { Self.memoryUploadTasks[artwork.id] = nil }
             do {
+                try await supabaseService.ensureChildExists(id: child.id, name: child.name)
                 let originalStoragePath = try await supabaseService.uploadArtwork(
                     imageData: photo.originalData,
                     childID: child.id,
@@ -97,7 +100,190 @@ final class CaptureViewModel {
                 uploadError = error.localizedDescription
             }
         }
+        Self.memoryUploadTasks[artwork.id] = uploadTask
 
+        return true
+    }
+
+    /// Resume a local keepsake whose cloud row was rejected or interrupted.
+    func retryUnuploadedMemoryImages(_ artworks: [Artwork], context: ModelContext) {
+        for artwork in artworks where artwork.storagePath == nil {
+            guard Self.memoryUploadTasks[artwork.id] == nil,
+                  let child = artwork.child,
+                  let originalFile = artwork.originalLocalImagePath else { continue }
+
+            let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            let originalURL = documentsURL.appendingPathComponent(originalFile)
+            let preparedURL = documentsURL.appendingPathComponent(artwork.localImagePath)
+            guard let originalData = try? Data(contentsOf: originalURL),
+                  let preparedData = try? Data(contentsOf: preparedURL) else { continue }
+            let sourceType = Self.sourceFormat(for: originalData)
+
+            let uploadTask = Task {
+                defer { Self.memoryUploadTasks[artwork.id] = nil }
+                do {
+                    try await supabaseService.ensureChildExists(id: child.id, name: child.name)
+                    let originalPath = try await supabaseService.uploadArtwork(
+                        imageData: originalData,
+                        childID: child.id,
+                        contentType: sourceType.mime,
+                        fileExtension: sourceType.extension
+                    )
+                    let preparedPath = try await supabaseService.uploadArtwork(
+                        imageData: preparedData,
+                        childID: child.id
+                    )
+                    _ = try await supabaseService.insertArtwork(
+                        id: artwork.id,
+                        childID: child.id,
+                        storagePath: preparedPath,
+                        originalStoragePath: originalPath,
+                        title: artwork.title,
+                        createdAt: artwork.createdAt
+                    )
+                    artwork.originalStoragePath = originalPath
+                    artwork.storagePath = preparedPath
+                    artwork.remoteImageURL = try? await supabaseService.signedArtworkURL(path: preparedPath)
+                    try? context.save()
+                    artwork.artworkDescription = try? await supabaseService.describeArtwork(artworkID: artwork.id)
+                } catch {
+                    uploadError = error.localizedDescription
+                }
+            }
+            Self.memoryUploadTasks[artwork.id] = uploadTask
+        }
+    }
+
+    /// Replaces one photo while preserving its child, date, ID, and shared memory note.
+    func replaceMemoryImage(
+        _ photo: PendingArtworkPhoto,
+        for artwork: Artwork,
+        context: ModelContext
+    ) async -> Bool {
+        await Self.memoryUploadTasks[artwork.id]?.value
+
+        guard let preparedData = photo.preparedImage.pngData() else {
+            uploadError = "Couldn't prepare the replacement photo."
+            return false
+        }
+
+        let sourceType = Self.sourceFormat(for: photo.originalData)
+        let preparedFilename = "\(UUID().uuidString)-prepared.png"
+        let originalFilename = "\(UUID().uuidString)-original.\(sourceType.extension)"
+        let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let preparedURL = documentsURL.appendingPathComponent(preparedFilename)
+        let originalURL = documentsURL.appendingPathComponent(originalFilename)
+        let previousLocalPaths = [artwork.localImagePath, artwork.originalLocalImagePath].compactMap { $0 }
+        let previousRemotePaths = [artwork.storagePath, artwork.originalStoragePath].compactMap { $0 }
+
+        do {
+            try photo.originalData.write(to: originalURL, options: .atomic)
+            try preparedData.write(to: preparedURL, options: .atomic)
+        } catch {
+            try? FileManager.default.removeItem(at: originalURL)
+            try? FileManager.default.removeItem(at: preparedURL)
+            uploadError = "Couldn't save the replacement photo."
+            return false
+        }
+
+        artwork.localImagePath = preparedFilename
+        artwork.originalLocalImagePath = originalFilename
+        artwork.artworkDescription = nil
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            try? FileManager.default.removeItem(at: originalURL)
+            try? FileManager.default.removeItem(at: preparedURL)
+            uploadError = error.localizedDescription
+            return false
+        }
+        for path in previousLocalPaths where !path.isEmpty {
+            try? FileManager.default.removeItem(at: documentsURL.appendingPathComponent(path))
+        }
+
+        guard let child = artwork.child else { return true }
+        let uploadTask = Task {
+            defer { Self.memoryUploadTasks[artwork.id] = nil }
+            var newPaths: [String] = []
+            do {
+                try await supabaseService.ensureChildExists(id: child.id, name: child.name)
+                let originalPath = try await supabaseService.uploadArtwork(
+                    imageData: photo.originalData,
+                    childID: child.id,
+                    contentType: sourceType.mime,
+                    fileExtension: sourceType.extension
+                )
+                newPaths.append(originalPath)
+                let preparedPath = try await supabaseService.uploadArtwork(
+                    imageData: preparedData,
+                    childID: child.id
+                )
+                newPaths.append(preparedPath)
+                if artwork.storagePath == nil {
+                    _ = try await supabaseService.insertArtwork(
+                        id: artwork.id,
+                        childID: child.id,
+                        storagePath: preparedPath,
+                        originalStoragePath: originalPath,
+                        title: artwork.title,
+                        createdAt: artwork.createdAt
+                    )
+                } else {
+                    try await supabaseService.updateArtworkImages(
+                        id: artwork.id,
+                        preparedPath: preparedPath,
+                        originalPath: originalPath
+                    )
+                }
+                newPaths.removeAll()
+                artwork.originalStoragePath = originalPath
+                artwork.storagePath = preparedPath
+                artwork.remoteImageURL = try? await supabaseService.signedArtworkURL(path: preparedPath)
+                try? context.save()
+                try? await supabaseService.removeArtworkFiles(paths: previousRemotePaths)
+                artwork.artworkDescription = try? await supabaseService.describeArtwork(artworkID: artwork.id)
+            } catch {
+                try? await supabaseService.removeArtworkFiles(paths: newPaths)
+                uploadError = error.localizedDescription
+            }
+        }
+        Self.memoryUploadTasks[artwork.id] = uploadTask
+        return true
+    }
+
+    /// Removes a single photo. The day entry vanishes naturally when it was the last photo.
+    func deleteMemoryImage(_ artwork: Artwork, context: ModelContext) async -> Bool {
+        await Self.memoryUploadTasks[artwork.id]?.value
+        if artwork.storagePath != nil {
+            do {
+                try await supabaseService.deleteArtwork(id: artwork.id)
+            } catch {
+                uploadError = error.localizedDescription
+                return false
+            }
+        }
+
+        let remotePaths = [artwork.storagePath, artwork.originalStoragePath].compactMap { $0 }
+        do {
+            try await supabaseService.removeArtworkFiles(paths: remotePaths)
+        } catch {
+            uploadError = "The photo was removed, but its cloud files could not be cleaned up: \(error.localizedDescription)"
+        }
+
+        let localPaths = [artwork.localImagePath, artwork.originalLocalImagePath].compactMap { $0 }
+        context.delete(artwork)
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            uploadError = error.localizedDescription
+            return false
+        }
+        let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        for path in localPaths where !path.isEmpty {
+            try? FileManager.default.removeItem(at: documentsURL.appendingPathComponent(path))
+        }
         return true
     }
 
@@ -221,6 +407,7 @@ final class CaptureViewModel {
         uploadError = nil
 
         do {
+            try await supabaseService.ensureChildExists(id: child.id, name: child.name)
             let originalStoragePath: String
             if let existing = artwork.originalStoragePath {
                 originalStoragePath = existing

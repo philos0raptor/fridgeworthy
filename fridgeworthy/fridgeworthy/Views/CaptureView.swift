@@ -24,21 +24,16 @@ struct CaptureView: View {
                 VStack(spacing: 24) {
                     // Child picker (if multiple children)
                     if children.count > 1 {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(children) { c in
-                                    FWChildChip(
-                                        emoji: c.avatarEmoji,
-                                        name: c.name,
-                                        isActive: activeChild.id == c.id
-                                    ) {
-                                        selectedChild = c
-                                    }
-                                }
-                                .modifier(FWSelectionLayoutAnimation(selection: activeChild.id))
+                        FWChildSelectionHostView(
+                            children: children,
+                            selectedChildID: activeChild.id,
+                            horizontalInset: FW.Spacing.md,
+                            onSelect: { id in
+                                guard let id, let match = children.first(where: { $0.id == id }) else { return }
+                                selectedChild = match
                             }
-                            .padding(.horizontal, FW.Spacing.md)
-                        }
+                        )
+                        .frame(height: 40)
                     }
 
                     if viewModel.showBeforeAfter {

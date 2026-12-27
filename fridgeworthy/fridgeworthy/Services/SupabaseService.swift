@@ -56,6 +56,30 @@ final class SupabaseService {
             .value
     }
 
+    /// A child may have been saved locally while its first cloud insert failed.
+    /// Confirm the signed-in account owns it before uploading an artwork row.
+    func ensureChildExists(id: UUID, name: String) async throws {
+        let profileID = try await client.auth.session.user.id
+        let existing: [ChildDTO] = try await client.from("children")
+            .select()
+            .eq("id", value: id.uuidString)
+            .execute()
+            .value
+        if !existing.isEmpty { return }
+
+        do {
+            _ = try await insertChild(id: id, name: name, profileID: profileID)
+        } catch {
+            // Another in-flight child insert may have won the race.
+            let raced: [ChildDTO] = try await client.from("children")
+                .select()
+                .eq("id", value: id.uuidString)
+                .execute()
+                .value
+            if raced.isEmpty { throw error }
+        }
+    }
+
     // MARK: - Artworks
 
     /// How long a minted artwork URL stays valid. Long enough to outlive any screen
@@ -134,6 +158,22 @@ final class SupabaseService {
             .delete()
             .eq("id", value: id.uuidString)
             .execute()
+    }
+
+    func updateArtworkImages(id: UUID, preparedPath: String, originalPath: String) async throws {
+        try await client.from("artworks")
+            .update([
+                "image_url": preparedPath,
+                "original_image_url": originalPath,
+                "description": "",
+            ])
+            .eq("id", value: id.uuidString)
+            .execute()
+    }
+
+    func removeArtworkFiles(paths: [String]) async throws {
+        guard !paths.isEmpty else { return }
+        _ = try await client.storage.from("artworks").remove(paths: paths)
     }
 
     func describeArtwork(artworkID: UUID) async throws -> String {

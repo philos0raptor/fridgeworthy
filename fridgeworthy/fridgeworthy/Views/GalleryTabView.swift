@@ -45,24 +45,14 @@ struct GalleryTabView: View {
                 .padding(.horizontal, FW.Spacing.md)
 
                 // Child filter rail
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        FWAllChip(isActive: selectedChild == nil) {
-                            selectedChild = nil
-                        }
-                        ForEach(children) { child in
-                            FWChildChip(
-                                emoji: child.avatarEmoji,
-                                name: child.name,
-                                isActive: selectedChild?.id == child.id
-                            ) {
-                                selectedChild = child
-                            }
-                        }
-                    }
-                    .modifier(FWSelectionLayoutAnimation(selection: selectedChild?.id))
-                    .padding(.horizontal, FW.Spacing.md)
-                }
+                FWChildSelectionHostView(
+                    children: children,
+                    selectedChildID: selectedChild?.id,
+                    includesAll: true,
+                    horizontalInset: FW.Spacing.md,
+                    onSelect: { id in selectedChild = id.flatMap { id in children.first { $0.id == id } } }
+                )
+                .frame(height: 40)
 
                 // Month sections
                 if allArtworks.isEmpty {

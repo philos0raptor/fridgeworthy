@@ -5,6 +5,7 @@ import reactnativeartworkbrownfield
 
 @main
 struct FridgeworthyApp: App {
+    @AppStorage("fridgeTheme") private var fridgeTheme = "system"
     @State private var authService = AuthService()
     @State private var revenueCatService = RevenueCatService()
 
@@ -29,6 +30,7 @@ struct FridgeworthyApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .preferredColorScheme(selectedColorScheme)
                 .environment(authService)
                 .environment(revenueCatService)
                 .task {
@@ -36,6 +38,14 @@ struct FridgeworthyApp: App {
                 }
         }
         .modelContainer(sharedModelContainer)
+    }
+
+    private var selectedColorScheme: ColorScheme? {
+        switch fridgeTheme {
+        case "light": .light
+        case "dark": .dark
+        default: nil
+        }
     }
 
     init() {

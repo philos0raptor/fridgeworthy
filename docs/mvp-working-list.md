@@ -1,0 +1,95 @@
+# MVP working list
+
+From a hands-on test on 2026-12-26: iPhone 18 Pro simulator, Debug build, branch
+`feature/settings-theme` including its uncommitted changes.
+
+**How each item was found:** *seen* = happened in the running app. *code* = read in the source,
+not reproduced. The backend was paused during the app test; it was resumed afterwards and only checked
+read-only.
+
+Work top to bottom. Phase 1 makes the core loop real, phase 2 makes it submittable, phase 3
+makes it pleasant.
+
+## Phase 1: the core loop works
+
+- [x] **1.1 Resume the Supabase project.** Resumed 2026-12-26.
+- [ ] **1.1b Stop it pausing again.** Move it to a plan that does not pause before launch.
+- [ ] **1.2 Make Sign in with Apple real.** The Debug button skips authentication. The Release
+  path has no Sign in with Apple entitlement file in the repo, and the Apple provider is turned
+  off with no client ID in the live Supabase project. Done when a real Apple ID signs
+  in on a device and a `profiles` row appears. *(code)*
+- [ ] **1.3 Shrink images before saving and uploading.** 3–4 MB photos became 18–22 MB PNGs
+  *(seen)*. Claude's limit is 10 MB per base64 image, so `describe-artwork` should reject them.
+  Use a downscaled JPEG, and send its true media type (the function hard-codes `image/png`).
+  The live generator also stops at 48 MB of input in total, so about three of today's PNGs
+  would fail a weekly or monthly collection.
+- [ ] **1.4 Strip location data.** The untouched original is kept and uploaded; 2 of 3 test
+  originals carried GPS coordinates. *(seen locally, upload in code)*
+- [ ] **1.5 Restore from the cloud.** `fetchChildren()` is never called, so a new phone or a
+  reinstall shows an empty app. *(code)*
+- [ ] **1.6 One note per child.** Notes are shared by day: Kaia's art showed Emma's note. *(seen)*
+- [ ] **1.7 Sync child edits and deletes.** Both are local only; the child's server rows and
+  images remain. See also issue 28. *(code)*
+- [ ] **1.8 Merge the wallpaper version that is already live.** The deployed generator sends the
+  child's actual artwork to OpenAI image edits. Its source is committed and pushed on
+  `codex/openai-wallpaper`, but not merged. `main` and this branch still have the older text-only
+  fal version, so do not deploy functions from here until it is merged. It also has migration 008
+  with the two missing styles.
+- [ ] **1.9 Recheck the style picker and run one real generation** now the backend is up. Only two
+  of four styles showed while offline. *(seen)*
+- [ ] **1.10 Close the backend holes.** `describe-artwork` does not check who owns the artwork.
+  The live policies let any caller insert into the `wallpapers` bucket, which is public.
+  *(ownership in code, policy confirmed live)*
+- [ ] **1.11 Test the whole loop on a real phone:** capture, describe, generate, save,
+  reinstall, restore.
+
+## Phase 2: ready to submit
+
+- [ ] **2.1 Account deletion in the app.** Apple requires it for apps with accounts. *(seen)*
+- [ ] **2.2 Terms and Privacy Policy.** Both links do nothing. This app stores children's names
+  and artwork, so get the policy reviewed properly. *(seen)*
+- [ ] **2.3 App icon.** The icon set has no images. *(code)*
+- [ ] **2.4 Privacy manifest** for the main app. *(code)*
+- [ ] **2.5 Decide on Pro for v1.** The paywall is unreachable, and it hard-codes prices and
+  promises free shipping. Recommendation: ship v1 free with a server-side generation limit, and
+  add the paywall later (issue 15). *(code)*
+- [ ] **2.6 Turn off `mailer_autoconfirm`** (issue 29). Confirmed still on.
+- [ ] **2.7 Working Help screen** with a contact address. *(seen)*
+
+## Phase 3: pleasant to use
+
+- [ ] **3.1 Quiet sync status.** Replace "Auth session missing." pop-ups, which return every time
+  an unsynced day is opened, with a small "not backed up yet" state and automatic retry. *(seen)*
+- [ ] **3.2 Tap art to view it full size.** Tapping does nothing, and cards crop the art. *(seen)*
+- [ ] **3.3 Dark mode contrast.** The month picker is close to unreadable; also tab icons, the
+  "All" chip, today's date, and the add and Hand up art buttons. *(seen)*
+- [ ] **3.4 Large text.** Child names are cut in half and notes truncate to one line. *(seen)*
+- [ ] **3.5 Camera screen layout.** White bars, and controls cut off. *(seen)*
+- [ ] **3.6 Collage result.** It appears below the fold so the button seems dead, two pieces leave
+  mostly blank cards, and there is no share button. *(seen)*
+- [ ] **3.7 Wallpaper history.** Finished wallpapers cannot be found again. *(code)*
+- [ ] **3.8 Child names.** Autocorrect rewrote a name, blank names are accepted, and delete is
+  hidden behind a long press. *(seen)*
+- [ ] **3.9 Date rail** is off-centre and does not show today. *(seen)*
+- [ ] **3.10 Small fixes.** "sepcial", "art,stories", no confirmation on sign-out, reminder time
+  defaults to the current time, month picker stays open after a choice, system-blue buttons in
+  the crop editor. *(seen)*
+- [ ] **3.11 Sharper wallpapers.** The live version asks for 1024x2208, up from 640x1440 on `main`. Check
+  it on a phone before closing issue 27.
+
+## Phase 4: keep it working
+
+- [ ] **4.1 Run the offline tests in CI.** They exist, but CI only builds the app and runs the
+  backend checks. All 10 Swift logic tests and the wallpaper period test pass.
+- [ ] **4.2 Fix or update the 3 failing UI contract checks.** Two also fail on the last commit;
+  `check_settings` fails only with the current uncommitted changes.
+- [ ] **4.3 Add an Xcode test target** (issue 18).
+- [ ] **4.4 Remove unreachable screens:** GalleryTabView, GalleryView, ChildDetailView,
+  CaptureView, ShopPlaceholderView. Confirm each first.
+- [ ] **4.5 Update CLAUDE.md.** It still says there are no tests or CI and that issues 9–14 are open.
+
+## Not tested
+
+Real sign-in, upload, sync, AI description, generation and purchases; a real
+camera capture; reminder delivery; memory fonts; monthly collections; VoiceOver navigation;
+landscape and iPad.

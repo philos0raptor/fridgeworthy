@@ -148,43 +148,18 @@ struct HomeView: View {
     }
 
     private var childFilterRail: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                FWAllChip(isActive: selectedChild == nil) {
-                    selectedChild = nil
-                }
-
-                ForEach(children) { child in
-                    FWChildChip(
-                        emoji: child.avatarEmoji,
-                        name: child.name,
-                        colorTint: FW.Color.childColor(
-                            id: child.id,
-                            orderedChildIDs: orderedChildIDs,
-                            customIndex: child.colorIndex
-                        ),
-                        isActive: selectedChild?.id == child.id
-                    ) {
-                        selectedChild = child
-                    }
-                }
-
-                Button {
-                    showAddChild = true
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(FW.Color.onboardingInk)
-                        .frame(width: 36, height: 36)
-                        .background(.white.opacity(0.78))
-                        .clipShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Add a child")
-            }
-            .modifier(FWSelectionLayoutAnimation(selection: selectedChild?.id))
-            .padding(.horizontal, 28)
-        }
+        FWChildSelectionHostView(
+            children: children,
+            selectedChildID: selectedChild?.id,
+            includesAll: true,
+            includesAddChild: true,
+            usesChildColors: true,
+            orderedChildIDs: orderedChildIDs,
+            horizontalInset: 28,
+            onSelect: { id in selectedChild = id.flatMap { id in children.first { $0.id == id } } },
+            onAddChild: { showAddChild = true }
+        )
+        .frame(height: 40)
     }
 
     private var calendarGrid: some View {

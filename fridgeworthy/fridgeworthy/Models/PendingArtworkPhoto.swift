@@ -12,3 +12,9 @@ struct ArtworkReviewItem: Identifiable {
     let image: UIImage
     let originalData: Data
 }
+
+struct ArtworkReplacementRequest: Identifiable {
+    let id = UUID()
+    let artworkID: UUID
+    let photo: PendingArtworkPhoto
+}

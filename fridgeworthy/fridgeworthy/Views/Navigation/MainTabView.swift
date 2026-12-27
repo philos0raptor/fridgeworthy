@@ -21,6 +21,9 @@ struct MainTabView: View {
     @State private var memoryDate = Date()
     @State private var memoryChild: Child?
     @State private var pendingImages: [PendingArtworkPhoto] = []
+    @State private var artworkToReplace: Artwork?
+    @State private var replacementRequest: ArtworkReplacementRequest?
+    @State private var showReplaceSourcePicker = false
     @State private var photoTargetDate = Date()
     @State private var photoTargetChild: Child?
     @State private var isMemoryNoteFocused = false
@@ -47,7 +50,9 @@ struct MainTabView: View {
                         initialDate: memoryDate,
                         initialChild: memoryChild,
                         pendingImages: $pendingImages,
+                        replacementRequest: $replacementRequest,
                         onRequestPhoto: beginAdditionalPhoto,
+                        onRequestReplace: beginReplacePhoto,
                         onDisplayedDateChanged: { photoTargetDate = $0 },
                         onNoteFocusChanged: { isMemoryNoteFocused = $0 }
                     )
@@ -121,6 +126,13 @@ struct MainTabView: View {
         } message: {
             Text("The camera is not available on this device. You can still choose artwork from the photo library.")
         }
+        .confirmationDialog("Replace Photo", isPresented: $showReplaceSourcePicker) {
+            Button("Take a Photo") { chooseCamera() }
+            Button("Choose from Library") { chooseLibrary() }
+            Button("Cancel", role: .cancel) { artworkToReplace = nil }
+        } message: {
+            Text("The new photo will take this photo's place. Your note will stay.")
+        }
         .photosPicker(isPresented: $showLibraryPicker, selection: $libraryItem, matching: .images, preferredItemEncoding: .current)
         .onChange(of: libraryItem) { _, newItem in
             guard let newItem else { return }
@@ -159,6 +171,7 @@ struct MainTabView: View {
     }
 
     private func beginCapture() {
+        artworkToReplace = nil
         guard !children.isEmpty else {
             selectedTab = .home
             captureRequiresChild = true
@@ -173,6 +186,7 @@ struct MainTabView: View {
     }
 
     private func beginAdditionalPhoto(for date: Date) {
+        artworkToReplace = nil
         guard !children.isEmpty else {
             selectedTab = .home
             captureRequiresChild = true
@@ -184,6 +198,7 @@ struct MainTabView: View {
     }
 
     private func beginHandUpCapture(date: Date, childID: UUID?) {
+        artworkToReplace = nil
         guard !children.isEmpty else {
             selectedTab = .home
             captureRequiresChild = true
@@ -201,6 +216,7 @@ struct MainTabView: View {
     }
 
     private func openMemory(date: Date, child: Child?) {
+        artworkToReplace = nil
         memoryDate = date
         memoryChild = child
         photoTargetDate = date
@@ -211,6 +227,17 @@ struct MainTabView: View {
     }
 
     private func accept(_ photo: PendingArtworkPhoto) {
+        if let artworkToReplace {
+            memoryDate = artworkToReplace.createdAt
+            memoryChild = artworkToReplace.child
+            replacementRequest = ArtworkReplacementRequest(artworkID: artworkToReplace.id, photo: photo)
+            self.artworkToReplace = nil
+            libraryItem = nil
+            withAnimation(.easeOut(duration: 0.18)) {
+                selectedTab = .capture
+            }
+            return
+        }
         memoryDate = photoTargetDate
         memoryChild = photoTargetChild
         pendingImages.append(photo)
@@ -218,6 +245,13 @@ struct MainTabView: View {
         withAnimation(.easeOut(duration: 0.18)) {
             selectedTab = .capture
         }
+    }
+
+    private func beginReplacePhoto(_ artwork: Artwork) {
+        artworkToReplace = artwork
+        photoTargetDate = artwork.createdAt
+        photoTargetChild = artwork.child
+        showReplaceSourcePicker = true
     }
 
     private func dismissAddArtworkSheet() {
@@ -288,16 +322,18 @@ private struct FWAddArtworkSheet: View {
                     .font(FW.Font.caption(13))
                     .foregroundStyle(FW.Color.onboardingInk.opacity(0.62))
 
-                ScrollView(.vertical) {
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                        ForEach(children) { child in
-                            childChoice(child)
-                        }
+                FWChildSelectionHostView(
+                    children: children,
+                    selectedChildID: selectedChildID,
+                    usesChildColors: true,
+                    orderedChildIDs: orderedChildIDs,
+                    layout: .grid,
+                    onSelect: { id in
+                        guard let id, let child = children.first(where: { $0.id == id }) else { return }
+                        onSelectChild(child)
                     }
-                    .modifier(FWSelectionLayoutAnimation(selection: selectedChildID))
-                }
+                )
                 .frame(height: childPickerHeight)
-                .scrollIndicators(.hidden)
 
                 HStack(spacing: 16) {
                     artworkAction(
@@ -328,28 +364,6 @@ private struct FWAddArtworkSheet: View {
         }
         .ignoresSafeArea(edges: .bottom)
         .accessibilityAddTraits(.isModal)
-    }
-
-    private func childChoice(_ child: Child) -> some View {
-        let isSelected = selectedChildID == child.id
-        let color = FW.Color.childColor(
-            id: child.id,
-            orderedChildIDs: orderedChildIDs,
-            customIndex: child.colorIndex
-        )
-
-        return FWAnimatedSelectionChip(
-            name: child.name,
-            colorTint: color,
-            isActive: isSelected,
-            onTap: { onSelectChild(child) },
-            font: FW.Font.body(14),
-            horizontalPadding: 12,
-            verticalPadding: 12,
-            fillsWidth: true,
-            inactiveFillOpacity: 0.36
-        )
-        .frame(height: 42)
     }
 
     private func artworkAction(
