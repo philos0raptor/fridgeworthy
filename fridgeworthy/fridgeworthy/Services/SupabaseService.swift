@@ -93,7 +93,7 @@ final class SupabaseService {
     /// outside your own prefix is rejected by Postgres rather than trusted from the client.
     func uploadArtwork(imageData: Data, childID: UUID, contentType: String = "image/png", fileExtension: String = "png") async throws -> String {
         let profileID = try await client.auth.session.user.id
-        let path = "\(profileID.uuidString)/\(childID.uuidString)/\(UUID().uuidString).\(fileExtension)"
+        let path = "\(profileID.uuidString.lowercased())/\(childID.uuidString.lowercased())/\(UUID().uuidString.lowercased()).\(fileExtension)"
 
         try await client.storage.from("artworks")
             .upload(path, data: imageData, options: .init(contentType: contentType))
@@ -210,10 +210,8 @@ final class SupabaseService {
 
     /// Asks the server to resolve an in-flight generation, returning the current status.
     ///
-    /// This invokes `check-wallpaper` rather than reading the table, because the row does
-    /// not settle on its own: `generate-wallpaper` submits to the fal queue and returns a
-    /// handle, and something authenticated has to ask fal whether the render finished and
-    /// copy the result into storage. Polling the table directly would spin until timeout.
+    /// The server runs image editing in the background. This function returns the
+    /// authenticated row status, which settles even if the app leaves the screen.
     func pollWallpaperStatus(jobID: UUID) async throws -> WallpaperStatusDTO {
         try await client.functions.invoke(
             "check-wallpaper",

@@ -194,7 +194,7 @@ def check_auth(r: Results, base: str, anon: str, token: str, user_id: str) -> No
 
 
 def check_style_templates(r: Results, base: str, anon: str, token: str) -> None:
-    """#11 — slugs are the cross-boundary identity and must match the Swift defaults."""
+    """#11 — active picker slugs must exist remotely; historical rows may remain."""
     section("Style template slugs (#11)")
     headers = {"apikey": anon, "Authorization": f"Bearer {token}"}
 
@@ -219,22 +219,18 @@ def check_style_templates(r: Results, base: str, anon: str, token: str) -> None:
 
     r.check("every template has a slug", all(row.get("slug") for row in rows), f"{len(rows)} rows")
 
-    expected = {
+    active = {
+        "original",
         "watercolor-garden",
-        "geometric-mosaic",
         "pencil-sketch",
-        "storybook-adventure",
-        "cut-paper-collage",
-        "pop-art-burst",
+        "muted-oil-paint",
     }
     actual = {row.get("slug") for row in rows}
-    # This is the #11 regression guard: if the Swift defaults in
-    # StyleTemplateSyncService drift from the migration's backfill, an offline-seeded
-    # style stops resolving server-side and every generation 404s.
+    # Historical style rows remain so existing wallpapers keep valid foreign keys.
     r.check(
-        "server slugs match the Swift defaults exactly",
-        actual == expected,
-        f"missing {sorted(expected - actual)}, unexpected {sorted(actual - expected)}",
+        "all active picker slugs exist on the server",
+        active <= actual,
+        f"missing {sorted(active - actual)}",
     )
 
 

@@ -4,6 +4,7 @@ import Photos
 
 struct WallpaperView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(AuthService.self) private var authService
     @State private var viewModel = WallpaperGenerationViewModel()
     @State private var saveState: SaveState = .idle
 
@@ -96,10 +97,16 @@ struct WallpaperView: View {
 
             FWButton(title: "Generate Wallpaper", icon: "wand.and.stars") {
                 Task {
-                    viewModel.generate(for: child, style: style, period: period, context: modelContext)
+                    viewModel.generate(for: child, style: style, period: period, authService: authService, context: modelContext)
                 }
             }
             .padding(.horizontal, FW.Spacing.xl)
+
+            Text("Selected artwork is sent to OpenAI to create this wallpaper.")
+                .font(FW.Font.caption(12))
+                .foregroundStyle(FW.Color.ink3)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, FW.Spacing.xl)
 
             Spacer()
         }
@@ -117,7 +124,7 @@ struct WallpaperView: View {
             Text("Creating your wallpaper...")
                 .font(FW.Font.sectionTitle())
 
-            Text("This usually takes 15-30 seconds")
+            Text("This may take a few minutes")
                 .font(FW.Font.body(15))
                 .foregroundStyle(FW.Color.ink3)
 
@@ -243,12 +250,19 @@ struct WallpaperView: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(FW.Color.ink2)
 
-            FWButton(title: "Try Again", icon: "arrow.clockwise") {
-                Task {
-                    viewModel.generate(for: child, style: style, period: period, context: modelContext)
+            if authService.currentUserID == nil {
+                FWButton(title: "Sign In", icon: "person.crop.circle") {
+                    Task { await authService.signOut() }
                 }
+                .padding(.horizontal, FW.Spacing.xl)
+            } else {
+                FWButton(title: "Try Again", icon: "arrow.clockwise") {
+                    Task {
+                        viewModel.generate(for: child, style: style, period: period, authService: authService, context: modelContext)
+                    }
+                }
+                .padding(.horizontal, FW.Spacing.xl)
             }
-            .padding(.horizontal, FW.Spacing.xl)
 
             Spacer()
         }

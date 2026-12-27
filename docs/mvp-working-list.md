@@ -30,11 +30,9 @@ makes it pleasant.
 - [ ] **1.6 One note per child.** Notes are shared by day: Kaia's art showed Emma's note. *(seen)*
 - [ ] **1.7 Sync child edits and deletes.** Both are local only; the child's server rows and
   images remain. See also issue 28. *(code)*
-- [ ] **1.8 Merge the wallpaper version that is already live.** The deployed generator sends the
-  child's actual artwork to OpenAI image edits. Its source is committed and pushed on
-  `codex/openai-wallpaper`, but not merged. `main` and this branch still have the older text-only
-  fal version, so do not deploy functions from here until it is merged. It also has migration 008
-  with the two missing styles.
+- [ ] **1.8 Get the live wallpaper version onto `main`.** Merged into `feature/settings-theme` on
+  2026-12-26. `main` still has the older text-only fal version, so do not deploy functions from
+  `main` until this branch lands there.
 - [ ] **1.9 Recheck the style picker and run one real generation** now the backend is up. Only two
   of four styles showed while offline. *(seen)*
 - [ ] **1.10 Close the backend holes.** `describe-artwork` does not check who owns the artwork.

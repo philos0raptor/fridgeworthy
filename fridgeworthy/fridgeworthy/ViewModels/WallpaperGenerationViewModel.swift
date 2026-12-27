@@ -13,13 +13,37 @@ final class WallpaperGenerationViewModel {
     private let supabaseService = SupabaseService.shared
     private var pollingTask: Task<Void, Never>?
 
-    func generate(for child: Child, style: StyleTemplate, period: ArtworkPeriod? = nil, context: ModelContext) {
+    func generate(for child: Child, style: StyleTemplate, period: ArtworkPeriod? = nil, authService: AuthService, context: ModelContext) {
+        guard authService.currentUserID != nil else {
+            errorMessage = "Sign in with email or Apple to generate a wallpaper. Preview mode does not upload artwork."
+            generationStatus = .failed
+            isGenerating = false
+            return
+        }
         isGenerating = true
         generationStatus = .processing
         errorMessage = nil
 
         pollingTask = Task {
             do {
+                let remoteChildren = try await supabaseService.fetchChildren()
+                guard remoteChildren.contains(where: { $0.id == child.id }) else {
+                    errorMessage = "This child was saved in preview mode. Add the child again after signing in, then upload artwork for the wallpaper."
+                    generationStatus = .failed
+                    isGenerating = false
+                    return
+                }
+                let remoteArtworks = try await supabaseService.fetchArtworks(childID: child.id)
+                let hasArtworkInPeriod = remoteArtworks.contains { artwork in
+                    guard let date = artwork.parsedCreatedAt else { return false }
+                    return period?.contains(date) ?? true
+                }
+                guard hasArtworkInPeriod else {
+                    errorMessage = "Upload artwork for this child and period before generating a wallpaper. Preview artwork stays on this device."
+                    generationStatus = .failed
+                    isGenerating = false
+                    return
+                }
                 let jobID = try await supabaseService.generateWallpaper(
                     childID: child.id,
                     styleSlug: style.slug,
@@ -50,7 +74,7 @@ final class WallpaperGenerationViewModel {
     private static let maxConsecutivePollFailures = 3
 
     private func pollForCompletion(jobID: UUID, job: GenerationJob, child: Child, style: StyleTemplate, context: ModelContext) async {
-        let maxAttempts = 60
+        let maxAttempts = 180
         var consecutiveFailures = 0
 
         for _ in 0..<maxAttempts {
@@ -114,7 +138,7 @@ final class WallpaperGenerationViewModel {
 
         // Timeout
         if !Task.isCancelled {
-            errorMessage = "Generation timed out. Please try again."
+            errorMessage = "Generation is taking longer than expected. Please check your wallpapers again shortly."
             generationStatus = .failed
             isGenerating = false
         }
