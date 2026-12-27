@@ -85,7 +85,7 @@ struct WallpaperView: View {
                 .font(FW.Font.sectionTitle())
                 .multilineTextAlignment(.center)
 
-            Text("Using \(artworkCount) artwork\(artworkCount == 1 ? "" : "s") from \(child.name)")
+            Text(WallpaperArtworkPolicy.summary(count: artworkCount, childName: child.name))
                 .font(FW.Font.body(15))
                 .foregroundStyle(FW.Color.ink3)
 

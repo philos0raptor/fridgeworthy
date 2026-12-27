@@ -38,11 +38,13 @@ makes it pleasant.
   sync, and missing styles are added.
 - [x] **1.9b Sign in and run one real generation.** Done 2026-12-26 with a new email test account:
   upload, description, Watercolor wallpaper (29 seconds, 1024x2208) and Save to Photos all worked.
-- [ ] **1.9c Use every selected artwork, or say which are missing.** The app said "Using 2 artworks"
-  but only one had uploaded, so the wallpaper used one. Upload the rest first or show the true
-  count. *(seen)*
-- [ ] **1.9d Allow a fresh wallpaper after adding art.** The server returns the existing wallpaper
-  for the same child, style and week, even if new art was added since. *(code)*
+- [x] **1.9c Use every selected artwork.** Fixed 2026-12-26. The app uploads waiting drawings before
+  generating and stops with a message if any can't upload. Collections over 16 say "Using 16 of N".
+  Tested live with an interrupted upload; the "can't upload" message has not been seen on screen.
+- [x] **1.9d Make a fresh wallpaper when the art changes.** Fixed 2026-12-26, `generate-wallpaper`
+  version 9. Added, removed or replaced drawings give a new wallpaper; unchanged ones reuse the old
+  one at no cost. Tested live for added and unchanged art; removed and replaced art have only unit
+  tests. An outdated wallpaper is kept, with its `period_start` cleared.
 - [ ] **1.10 Close the backend holes.** `describe-artwork` does not check who owns the artwork.
   The live policies let any caller insert into the `wallpapers` bucket, which is public.
   *(ownership in code, policy confirmed live)*
@@ -73,6 +75,7 @@ makes it pleasant.
 - [ ] **3.5 Camera screen layout.** White bars, and controls cut off. *(seen)*
 - [ ] **3.5b Wallpaper result layout.** The preview spills out of its phone frame and behind the
   Save button, and the background has mismatched white bands. *(seen)*
+- [ ] **3.5c Fix "a Original wallpaper".** The ready screen should say "an Original". *(seen)*
 - [ ] **3.6 Collage result.** It appears below the fold so the button seems dead, two pieces leave
   mostly blank cards, and there is no share button. *(seen)*
 - [ ] **3.7 Wallpaper history.** Finished wallpapers cannot be found again. *(code)*
@@ -102,5 +105,5 @@ makes it pleasant.
 ## Not tested
 
 Sign in with Apple; purchases; a real camera capture; reminder delivery; memory fonts; monthly
-collections; wallpapers from several drawings; VoiceOver navigation; landscape and iPad; a real
+collections; wallpapers from more than two drawings; VoiceOver navigation; landscape and iPad; a real
 phone.

@@ -108,12 +108,23 @@ final class CaptureViewModel {
         return true
     }
 
+    /// Uploads every waiting photo and returns how many still have no cloud copy.
+    func uploadPendingMemoryImages(_ artworks: [Artwork], context: ModelContext) async -> Int {
+        retryUnuploadedMemoryImages(artworks, context: context)
+        // Includes replacements still in flight, so generation never uses the old photo.
+        for artwork in artworks {
+            await Self.memoryUploadTasks[artwork.id]?.value
+        }
+        return artworks.filter { $0.storagePath == nil }.count
+    }
+
     /// Resume a local keepsake whose cloud row was rejected or interrupted.
     func retryUnuploadedMemoryImages(_ artworks: [Artwork], context: ModelContext) {
         for artwork in artworks where artwork.storagePath == nil {
             guard Self.memoryUploadTasks[artwork.id] == nil,
-                  let child = artwork.child,
-                  let originalFile = artwork.originalLocalImagePath else { continue }
+                  let child = artwork.child else { continue }
+            // Artwork from before originals were kept has only its prepared copy.
+            let originalFile = artwork.originalLocalImagePath ?? artwork.localImagePath
 
             let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             let originalURL = documentsURL.appendingPathComponent(originalFile)

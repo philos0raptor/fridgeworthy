@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { periodBounds } from "./period.ts";
+import { artworkChanged, artworkFolder } from "./reuse.ts";
 import { chooseArtwork, wallpaperPrompt } from "./wallpaper-input.ts";
 
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void };
@@ -65,27 +66,6 @@ serve(async (req) => {
       .select("id, slug, name, description").eq("slug", style_slug).maybeSingle();
     if (!style) return json({ error: "Style template not found" }, 404);
 
-    // Return an existing job for this period instead of charging twice.
-    if (bounds) {
-      const { data: existing } = await supabase.from("wallpapers")
-        .select("id, status, created_at")
-        .eq("child_id", child_id)
-        .eq("style_template_id", style.id)
-        .eq("period_start", bounds.start)
-        .eq("period_end", bounds.end)
-        .in("status", ["processing", "complete"])
-        .maybeSingle();
-      if (existing?.status === "processing" &&
-        Date.now() - new Date(existing.created_at).getTime() > 8 * 60_000) {
-        await supabase.from("wallpapers").update({
-          status: "failed",
-          error_message: "Generation stopped before completion. Please try again.",
-        }).eq("id", existing.id).eq("status", "processing");
-      } else if (existing) {
-        return json({ wallpaper_id: existing.id, status: existing.status });
-      }
-    }
-
     let artworkQuery = supabase.from("artworks")
       .select("id, image_url")
       .eq("child_id", child_id)
@@ -99,6 +79,42 @@ serve(async (req) => {
     if (artworkError) return json({ error: "Could not load artwork" }, 500);
     if (!artworkRows?.length) return json({ error: "No artworks found" }, 400);
     const artworks = chooseArtwork(artworkRows as ArtworkRow[], 16);
+
+    // Reuse a job for the same drawings instead of charging twice.
+    if (bounds) {
+      const { data: existing } = await supabase.from("wallpapers")
+        .select("id, status, created_at, artwork_ids")
+        .eq("child_id", child_id)
+        .eq("style_template_id", style.id)
+        .eq("period_start", bounds.start)
+        .eq("period_end", bounds.end)
+        .in("status", ["processing", "complete"])
+        .maybeSingle();
+      if (existing?.status === "processing") {
+        if (Date.now() - new Date(existing.created_at).getTime() <= 8 * 60_000) {
+          return json({ wallpaper_id: existing.id, status: existing.status });
+        }
+        await supabase.from("wallpapers").update({
+          status: "failed",
+          error_message: "Generation stopped before completion. Please try again.",
+        }).eq("id", existing.id).eq("status", "processing");
+      } else if (existing) {
+        const folder = artworkFolder(artworks);
+        const { data: files } = folder
+          ? await supabase.storage.from("artworks").list(folder, {
+            limit: 1000,
+            sortBy: { column: "created_at", order: "desc" },
+          })
+          : { data: [] };
+        if (!artworkChanged(existing, artworks, files ?? [])) {
+          return json({ wallpaper_id: existing.id, status: existing.status });
+        }
+        // Keep the old wallpaper, but free its place in wallpapers_one_active_job_per_period.
+        const { error: retireError } = await supabase.from("wallpapers")
+          .update({ period_start: null }).eq("id", existing.id);
+        if (retireError) return json({ error: "Could not replace the previous wallpaper" }, 500);
+      }
+    }
 
     const { data: wallpaper, error: insertError } = await supabase.from("wallpapers")
       .insert({

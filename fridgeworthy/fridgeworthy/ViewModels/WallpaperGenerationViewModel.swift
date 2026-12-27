@@ -11,6 +11,7 @@ final class WallpaperGenerationViewModel {
     var errorMessage: String?
 
     private let supabaseService = SupabaseService.shared
+    private let artworkUploader = CaptureViewModel()
     private var pollingTask: Task<Void, Never>?
 
     func generate(for child: Child, style: StyleTemplate, period: ArtworkPeriod? = nil, authService: AuthService, context: ModelContext) {
@@ -26,6 +27,25 @@ final class WallpaperGenerationViewModel {
 
         pollingTask = Task {
             do {
+                let localArtworks = child.artworks.filter { period?.contains($0.createdAt) ?? true }
+                if localArtworks.contains(where: { $0.storagePath == nil }) {
+                    // A row can exist remotely when only the reply to its insert was lost.
+                    let uploaded = try await supabaseService.fetchArtworks(childID: child.id)
+                    for artwork in localArtworks where artwork.storagePath == nil {
+                        guard let remote = uploaded.first(where: { $0.id == artwork.id }) else { continue }
+                        artwork.storagePath = remote.storagePath
+                        artwork.originalStoragePath = remote.originalStoragePath
+                    }
+                }
+                let remaining = await artworkUploader.uploadPendingMemoryImages(localArtworks, context: context)
+                try Task.checkCancellation()
+                if let message = WallpaperArtworkPolicy.uploadFailureMessage(remaining: remaining) {
+                    errorMessage = message
+                    generationStatus = .failed
+                    isGenerating = false
+                    return
+                }
+
                 let remoteChildren = try await supabaseService.fetchChildren()
                 guard remoteChildren.contains(where: { $0.id == child.id }) else {
                     errorMessage = "This child was saved in preview mode. Add the child again after signing in, then upload artwork for the wallpaper."
@@ -44,6 +64,7 @@ final class WallpaperGenerationViewModel {
                     isGenerating = false
                     return
                 }
+                try Task.checkCancellation()
                 let jobID = try await supabaseService.generateWallpaper(
                     childID: child.id,
                     styleSlug: style.slug,
