@@ -13,65 +13,63 @@ struct StylePickerView: View {
     let child: Child
     let onStyleSelected: (StyleTemplate) -> Void
 
-    private let columns = [
-        GridItem(.flexible(), spacing: 10),
-        GridItem(.flexible(), spacing: 10),
-        GridItem(.flexible(), spacing: 10),
-        GridItem(.flexible(), spacing: 10),
-    ]
+    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+
+    private let visibleSlugs = ["original", "watercolor-garden", "pencil-sketch", "muted-oil-paint"]
+
+    private var visibleStyles: [StyleTemplate] {
+        visibleSlugs.compactMap { slug in styles.first { $0.slug == slug } }
+    }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // Lock-screen preview
-                lockScreenPreview
-                    .padding(.top, 16)
-                    .padding(.bottom, 20)
-
-                // Style name
-                if let style = selectedStyle {
-                    VStack(spacing: 4) {
-                        Text(style.name)
-                            .font(FW.Font.sectionTitle())
-                            .tracking(-0.5)
-                        Text(style.styleDescription)
-                            .font(FW.Font.caption(14))
-                            .foregroundStyle(FW.Color.ink3)
-                    }
-                    .padding(.bottom, 16)
-                }
-
-                // A failed sync leaves locally-seeded styles the server has never seen,
-                // so generation would 404. Say so rather than let the picker look fine.
-                if styleSyncError != nil {
-                    Label("Couldn't refresh styles. Generation may not work until you reconnect.", systemImage: "exclamationmark.triangle.fill")
-                        .font(FW.Font.caption(12))
-                        .foregroundStyle(FW.Color.ink3)
-                        .multilineTextAlignment(.leading)
-                        .padding(.horizontal, FW.Spacing.md)
-                        .padding(.bottom, 12)
-                }
-
-                // Style grid
                 ScrollView {
-                    LazyVGrid(columns: columns, spacing: 10) {
-                        ForEach(styles) { style in
-                            styleThumbnail(style)
+                    VStack(alignment: .leading, spacing: 18) {
+                        if let style = selectedStyle {
+                            selectedPreview(style)
+
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(style.name)
+                                    .font(FW.Font.sectionTitle())
+                                    .foregroundStyle(FW.Color.ink)
+                                Text(style.styleDescription)
+                                    .font(FW.Font.caption(14))
+                                    .foregroundStyle(FW.Color.ink3)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+
+                        if styleSyncError != nil {
+                            Label("Couldn't refresh styles. Reconnect before generating.", systemImage: "exclamationmark.triangle.fill")
+                                .font(FW.Font.caption(12))
+                                .foregroundStyle(FW.Color.ink3)
+                        }
+
+                        Text("EXPLORE STYLES")
+                            .font(FW.Font.micro(12))
+                            .tracking(1)
+                            .foregroundStyle(FW.Color.ink3)
+
+                        LazyVGrid(columns: columns, spacing: 12) {
+                            ForEach(visibleStyles) { style in
+                                styleThumbnail(style)
+                            }
                         }
                     }
                     .padding(.horizontal, FW.Spacing.md)
+                    .padding(.top, 18)
+                    .padding(.bottom, 18)
                 }
 
-                Spacer()
-
-                // Bottom CTA
-                FWButton(title: "Generate · 3 free left", icon: "wand.and.stars") {
+                FWButton(title: "Generate wallpaper", icon: "wand.and.stars") {
                     if let style = selectedStyle {
                         onStyleSelected(style)
                     }
                 }
+                .disabled(selectedStyle == nil || styleSyncError != nil)
                 .padding(.horizontal, FW.Spacing.md)
-                .padding(.bottom, 24)
+                .padding(.vertical, 16)
             }
             .background(FW.Color.bg)
             .toolbar {
@@ -100,56 +98,42 @@ struct StylePickerView: View {
         .task {
             await StyleTemplateSyncService.sync(context: modelContext)
             styleSyncError = StyleTemplateSyncService.lastSyncError
+            selectedStyle = visibleStyles.first
+        }
+        .onChange(of: visibleStyles.map(\.slug)) { _, _ in
             if selectedStyle == nil {
-                selectedStyle = styles.first
+                selectedStyle = visibleStyles.first
             }
         }
     }
 
-    // MARK: - Lock Screen Preview
-
-    private var lockScreenPreview: some View {
-        ZStack {
-            // Phone frame
-            RoundedRectangle(cornerRadius: FW.Radius.deviceOuter, style: .continuous)
-                .fill(Color.black)
-                .frame(width: 180, height: 300)
-                .overlay {
-                    // Screen
-                    RoundedRectangle(cornerRadius: FW.Radius.deviceScreen, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [FW.Color.cream1, FW.Color.accent.opacity(0.15)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .padding(4)
-                        .overlay {
-                            // Lock screen content
-                            VStack(spacing: 2) {
-                                // Dynamic Island
-                                Capsule()
-                                    .fill(.black)
-                                    .frame(width: 70, height: 22)
-                                    .padding(.top, 12)
-
-                                Spacer().frame(height: 20)
-
-                                Text("Tuesday, Oct 28")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.7))
-
-                                Text("9:41")
-                                    .font(.system(size: 42, weight: .ultraLight))
-                                    .foregroundStyle(.white)
-
-                                Spacer()
-                            }
-                        }
-                }
-                .modifier(FW.Shadow.cardHero())
+    private func previewAsset(for style: StyleTemplate) -> String? {
+        switch style.slug {
+        case "original": "StyleOriginal"
+        case "watercolor-garden": "StyleWatercolor"
+        case "pencil-sketch": "StylePencil"
+        case "muted-oil-paint": "StyleOilPaint"
+        default: nil
         }
+    }
+
+    private func selectedPreview(_ style: StyleTemplate) -> some View {
+        VStack(spacing: 7) {
+            if let asset = previewAsset(for: style) {
+                Image(asset)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 205, height: 300)
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .modifier(FW.Shadow.cardHero())
+            }
+            Text("Sample artwork · your wallpaper will use your child's art")
+                .font(FW.Font.caption(11))
+                .foregroundStyle(FW.Color.ink3)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - Style Thumbnail
@@ -168,24 +152,13 @@ struct StylePickerView: View {
             }
         } label: {
             ZStack(alignment: .topTrailing) {
-                // Preview image
-                Group {
-                    if let url = style.previewImageURL, let imgURL = URL(string: url) {
-                        AsyncImage(url: imgURL) { image in
-                            image.resizable().scaledToFill()
-                        } placeholder: {
-                            Rectangle().fill(FW.Color.surface2)
-                        }
-                    } else {
-                        Rectangle().fill(FW.Color.surface2)
-                            .overlay {
-                                Image(systemName: "paintbrush")
-                                    .foregroundStyle(FW.Color.ink4)
-                            }
-                    }
-                }
-                .aspectRatio(1/1.2, contentMode: .fill)
-                .clipShape(RoundedRectangle(cornerRadius: FW.Radius.thumbnail, style: .continuous))
+                Image(previewAsset(for: style) ?? "StyleOriginal")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(height: 185)
+                    .frame(maxWidth: .infinity)
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: FW.Radius.thumbnail, style: .continuous))
 
                 // Caption gradient
                 .overlay(alignment: .bottom) {
@@ -197,7 +170,7 @@ struct StylePickerView: View {
                     .clipShape(RoundedRectangle(cornerRadius: FW.Radius.thumbnail, style: .continuous))
                     .overlay(alignment: .bottom) {
                         Text(style.name)
-                            .font(FW.Font.caption(11, weight: .semibold))
+                            .font(FW.Font.caption(13, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.bottom, 6)
                     }

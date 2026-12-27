@@ -17,4 +17,14 @@ assert.match(prompt, /handwriting/i);
 assert.match(prompt, /do not.*invent/i);
 assert.match(prompt, /watercolor on textured paper/i);
 
+const original = wallpaperPrompt({ slug: 'original', name: 'Original', description: 'Original composition' }, 6);
+assert.match(original, /6 reference drawings/i);
+assert.match(original, /do not apply watercolor, pencil, oil paint/i);
+assert.doesNotMatch(original, /add a gentle, refined artistic treatment/i);
+
+const oil = wallpaperPrompt({ slug: 'muted-oil-paint', name: 'Muted Oil Paint', description: 'Oil painting' }, 6);
+for (const color of ['muted blues', 'dusty pinks', 'ochre', 'sage', 'terracotta']) {
+  assert.match(oil, new RegExp(color));
+}
+
 console.log('OpenAI wallpaper helper tests passed');

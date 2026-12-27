@@ -20,7 +20,7 @@ interface RequestBody {
 }
 
 type ArtworkRow = { id: string; image_url: string };
-type StyleRow = { id: string; name: string; description: string };
+type StyleRow = { id: string; slug: string; name: string; description: string };
 type SupabaseAdmin = ReturnType<typeof createClient>;
 
 function json(data: unknown, status = 200): Response {
@@ -62,7 +62,7 @@ serve(async (req) => {
     if (!child) return json({ error: "Child not found" }, 404);
 
     const { data: style } = await supabase.from("style_templates")
-      .select("id, name, description").eq("slug", style_slug).maybeSingle();
+      .select("id, slug, name, description").eq("slug", style_slug).maybeSingle();
     if (!style) return json({ error: "Style template not found" }, 404);
 
     // Return an existing job for this period instead of charging twice.
