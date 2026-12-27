@@ -4,7 +4,7 @@ import { imageMediaType } from "./media-type.ts";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 
 interface RequestBody {
   artwork_id: string;
@@ -12,9 +12,18 @@ interface RequestBody {
 
 serve(async (req) => {
   try {
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader) {
+      return new Response(JSON.stringify({ error: "Missing Authorization" }), { status: 401 });
+    }
     const { artwork_id }: RequestBody = await req.json();
 
-    const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+    // Act as the caller throughout, so the database and storage policies prove both the row
+    // and the file are theirs. The row alone is not enough: users write their own rows, so
+    // its path could name someone else's file.
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      global: { headers: { Authorization: authHeader } },
+    });
 
     // Fetch the artwork record
     const { data: artwork, error: artworkError } = await supabase
@@ -30,8 +39,8 @@ serve(async (req) => {
     // Download the image from storage.
     //
     // `artworks.image_url` holds a storage *path*, not a URL (see 002). The bucket is
-    // private, so fetching a URL would 400; this client carries the service-role key and
-    // reads the object directly, which also avoids depending on a signed URL that expires.
+    // private, so fetching a URL would 400; reading the object directly also avoids
+    // depending on a signed URL that expires.
     const { data: imageBlob, error: downloadError } = await supabase.storage
       .from("artworks")
       .download(artwork.image_url);
@@ -171,10 +180,13 @@ serve(async (req) => {
     }
 
     // Update artwork with description
-    await supabase
+    const { error: updateError } = await supabase
       .from("artworks")
       .update({ description, color_palette: colors })
       .eq("id", artwork_id);
+    if (updateError) {
+      return new Response(JSON.stringify({ error: "Could not save description" }), { status: 500 });
+    }
 
     return new Response(
       JSON.stringify({ artwork_id, description, colors }),

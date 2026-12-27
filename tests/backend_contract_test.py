@@ -336,6 +336,40 @@ def check_generate_rejects_bad_slug(r: Results, base: str, anon: str, token: str
     )
 
 
+def check_describe_requires_ownership(
+    r: Results, base: str, anon: str, token: str, user_id: str
+) -> None:
+    """Refused before any Claude call, so this costs nothing while the check holds."""
+    section("describe-artwork ownership")
+    headers = {"apikey": anon, "Authorization": f"Bearer {token}"}
+    status, payload, _ = request(
+        "GET", f"{base}/rest/v1/children?select=id&profile_id=eq.{user_id}&limit=1", headers
+    )
+    children = as_json(payload) or []
+    if not children:
+        r.skip("strangers cannot describe someone's artwork", "no child row")
+        return
+
+    artwork_id = str(uuid.uuid4())
+    status, payload, _ = request(
+        "POST",
+        f"{base}/rest/v1/artworks",
+        headers,
+        {"id": artwork_id, "child_id": children[0]["id"], "image_url": f"{uuid.uuid4()}/x/y.jpg"},
+    )
+    if not r.check("test artwork row created", status in (200, 201), f"HTTP {status}: {payload[:160]!r}"):
+        return
+
+    url = f"{base}/functions/v1/describe-artwork"
+    stranger = {"apikey": anon, "Authorization": f"Bearer {anon}"}
+    status, payload, _ = request("POST", url, stranger, {"artwork_id": artwork_id})
+    r.check("strangers cannot describe someone's artwork", status == 404, f"HTTP {status}: {payload[:160]!r}")
+    status, payload, _ = request("POST", url, headers, {"artwork_id": artwork_id})
+    r.check("a row cannot borrow a file from another account", status == 502, f"HTTP {status}: {payload[:160]!r}")
+
+    request("DELETE", f"{base}/rest/v1/artworks?id=eq.{artwork_id}", headers)
+
+
 def check_describe_artwork(r: Results, base: str, anon: str, token: str, user_id: str) -> None:
     """#10 and #17 — a caption and a real colour palette, both persisted. Spends credit."""
     section("describe-artwork (#10, #17) — spends Anthropic credit")
@@ -547,6 +581,7 @@ def main() -> int:
     check_style_templates(r, base, anon, token)
     check_storage_isolation(r, base, anon, token, user_id)
     check_wallpapers_are_private(r, base, anon)
+    check_describe_requires_ownership(r, base, anon, token, user_id)
     check_wallpaper_status_shape(r, base, anon, token)
     check_generate_rejects_bad_slug(r, base, anon, token)
 

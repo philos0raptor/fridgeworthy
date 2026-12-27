@@ -45,12 +45,15 @@ makes it pleasant.
   version 9. Added, removed or replaced drawings give a new wallpaper; unchanged ones reuse the old
   one at no cost. Tested live for added and unchanged art; removed and replaced art have only unit
   tests. An outdated wallpaper is kept, with its `period_start` cleared.
-- [ ] **1.10 Check artwork ownership in `describe-artwork`.** It does not check who owns the
-  artwork. *(code)*
+- [x] **1.10 Check artwork ownership in `describe-artwork`.** Fixed 2026-12-26, version 7. It now
+  works as the signed-in user, so both the drawing's record and its file must be theirs.
 - [x] **1.10b Make wallpapers private.** Fixed 2026-12-26: migration 009 and `check-wallpaper`
   version 6. Before this, anyone with the app's public key could list, download and upload
   wallpapers. Now only the child's account can open them, through links that last an hour, and
   sharing sends the image. App builds from before this share a link that stops working.
+- [ ] **1.10c Check file ownership in `generate-wallpaper`.** It checks the child and the record, but
+  reads files with full access, so a record naming another account's file path would be used. The
+  path contains long random IDs, so the risk is low. *(code)*
 - [ ] **1.11 Test the whole loop on a real phone:** capture, describe, generate, save,
   reinstall, restore.
 
