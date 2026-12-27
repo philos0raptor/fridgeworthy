@@ -45,9 +45,12 @@ makes it pleasant.
   version 9. Added, removed or replaced drawings give a new wallpaper; unchanged ones reuse the old
   one at no cost. Tested live for added and unchanged art; removed and replaced art have only unit
   tests. An outdated wallpaper is kept, with its `period_start` cleared.
-- [ ] **1.10 Close the backend holes.** `describe-artwork` does not check who owns the artwork.
-  The live policies let any caller insert into the `wallpapers` bucket, which is public.
-  *(ownership in code, policy confirmed live)*
+- [ ] **1.10 Check artwork ownership in `describe-artwork`.** It does not check who owns the
+  artwork. *(code)*
+- [x] **1.10b Make wallpapers private.** Fixed 2026-12-26: migration 009 and `check-wallpaper`
+  version 6. Before this, anyone with the app's public key could list, download and upload
+  wallpapers. Now only the child's account can open them, through links that last an hour, and
+  sharing sends the image. App builds from before this share a link that stops working.
 - [ ] **1.11 Test the whole loop on a real phone:** capture, describe, generate, save,
   reinstall, restore.
 
@@ -73,9 +76,8 @@ makes it pleasant.
   "All" chip, today's date, and the add and Hand up art buttons. *(seen)*
 - [ ] **3.4 Large text.** Child names are cut in half and notes truncate to one line. *(seen)*
 - [ ] **3.5 Camera screen layout.** White bars, and controls cut off. *(seen)*
-- [ ] **3.5b Wallpaper result layout.** The preview spills out of its phone frame and behind the
-  Save button, and the background has mismatched white bands. *(seen)*
-- [ ] **3.5c Fix "a Original wallpaper".** The ready screen should say "an Original". *(seen)*
+- [x] **3.5b Wallpaper result layout.** Fixed 2026-12-26, with the "a Original" wording. A failed
+  download now offers a free retry; that message has not been seen on screen.
 - [ ] **3.6 Collage result.** It appears below the fold so the button seems dead, two pieces leave
   mostly blank cards, and there is no share button. *(seen)*
 - [ ] **3.7 Wallpaper history.** Finished wallpapers cannot be found again. *(code)*

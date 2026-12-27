@@ -45,7 +45,8 @@ struct WallpaperView: View {
                 failedView
             }
         }
-        .background(FW.Color.bg)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(FW.Color.bg.ignoresSafeArea())
         .navigationTitle("Wallpaper")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -81,7 +82,7 @@ struct WallpaperView: View {
                 }
                 .modifier(FW.Shadow.cardHero())
 
-            Text("Ready to create a \(style.name) wallpaper")
+            Text("Ready to create your \(style.name) wallpaper")
                 .font(FW.Font.sectionTitle())
                 .multilineTextAlignment(.center)
 
@@ -134,32 +135,31 @@ struct WallpaperView: View {
 
     private var wallpaperPreview: some View {
         VStack(spacing: 20) {
-            if let urlString = viewModel.generatedWallpaperURL,
-               let url = URL(string: urlString) {
-                // Device frame with wallpaper
-                RoundedRectangle(cornerRadius: FW.Radius.deviceOuter, style: .continuous)
-                    .fill(Color.black)
-                    .frame(width: 240, height: 420)
-                    .overlay {
-                        AsyncImage(url: url) { image in
-                            image
-                                .resizable()
-                                .scaledToFill()
-                        } placeholder: {
-                            ProgressView()
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: FW.Radius.deviceScreen, style: .continuous))
-                        .padding(4)
-                    }
+            if let image = viewModel.wallpaperImage, let fileURL = viewModel.wallpaperFileURL {
+                // The frame takes the wallpaper's shape, so nothing is cropped or spills out.
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: FW.Radius.deviceScreen, style: .continuous))
+                    .padding(4)
+                    .background(
+                        Color.black,
+                        in: RoundedRectangle(cornerRadius: FW.Radius.deviceOuter, style: .continuous)
+                    )
+                    .frame(maxHeight: 560)
                     .modifier(FW.Shadow.cardHero())
+                    .accessibilityLabel("Your \(style.name) wallpaper")
 
                 HStack(spacing: 12) {
                     FWButton(title: saveButtonTitle, icon: saveButtonIcon) {
-                        Task { await saveWallpaper(url: url) }
+                        Task { await saveWallpaper(fileURL: fileURL) }
                     }
                     .disabled(saveState == .saving || saveState == .saved)
 
-                    ShareLink(item: url) {
+                    ShareLink(
+                        item: fileURL,
+                        preview: SharePreview("Fridgeworthy wallpaper", image: Image(uiImage: image))
+                    ) {
                         Image(systemName: "square.and.arrow.up")
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(FW.Color.ink)
@@ -183,9 +183,20 @@ struct WallpaperView: View {
                     .foregroundStyle(FW.Color.ink3)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, FW.Spacing.md)
+            } else if let downloadError = viewModel.downloadError {
+                Text(downloadError)
+                    .font(FW.Font.body())
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(FW.Color.ink2)
+                FWButton(title: "Try Again", icon: "arrow.clockwise") {
+                    Task { await viewModel.retryDownload() }
+                }
+            } else {
+                ProgressView("Opening your wallpaper…")
+                    .font(FW.Font.body(15))
             }
         }
-        .padding(.top, 20)
+        .padding(FW.Spacing.md)
     }
 
     private var saveButtonTitle: String {
@@ -203,7 +214,7 @@ struct WallpaperView: View {
         }
     }
 
-    private func saveWallpaper(url: URL) async {
+    private func saveWallpaper(fileURL: URL) async {
         saveState = .saving
         do {
             let status = PHPhotoLibrary.authorizationStatus(for: .addOnly)
@@ -222,14 +233,8 @@ struct WallpaperView: View {
                 return
             }
 
-            let (data, _) = try await URLSession.shared.data(from: url)
-            guard let image = UIImage(data: data) else {
-                saveState = .failed("Couldn't decode the wallpaper image.")
-                return
-            }
-
             try await PHPhotoLibrary.shared().performChanges {
-                PHAssetCreationRequest.creationRequestForAsset(from: image)
+                PHAssetCreationRequest.forAsset().addResource(with: .photo, fileURL: fileURL, options: nil)
             }
             saveState = .saved
         } catch {

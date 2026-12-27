@@ -267,6 +267,29 @@ def check_storage_isolation(r: Results, base: str, anon: str, token: str, user_i
         request("DELETE", f"{base}/storage/v1/object/artworks/{own_path}", headers)
 
 
+def check_wallpapers_are_private(r: Results, base: str, anon: str) -> None:
+    """Holding the app's public key must not expose any child's wallpapers."""
+    section("Wallpaper privacy")
+    headers = {"apikey": anon, "Authorization": f"Bearer {anon}"}
+
+    status, payload, _ = request(
+        "POST", f"{base}/storage/v1/object/list/wallpapers", headers, {"prefix": "", "limit": 10}
+    )
+    r.check("strangers cannot list wallpapers", as_json(payload) == [], f"HTTP {status}: {payload[:160]!r}")
+
+    status, payload, _ = request(
+        "POST", f"{base}/storage/v1/object/wallpapers/contract-test/probe.txt", headers, b"probe"
+    )
+    r.check("strangers cannot upload wallpapers", status in (400, 401, 403), f"HTTP {status}")
+
+    status, payload, _ = request("GET", f"{base}/storage/v1/object/public/wallpapers/any/file.png")
+    r.check(
+        "the bucket is not public",
+        status == 400 and b"Bucket not found" in payload,
+        f"HTTP {status}: {payload[:160]!r}",
+    )
+
+
 def check_wallpaper_status_shape(r: Results, base: str, anon: str, token: str) -> None:
     """#13 — error_message must be selectable, or failures surface as a 120s timeout."""
     section("Wallpaper status shape (#13)")
@@ -523,6 +546,7 @@ def main() -> int:
     check_auth(r, base, anon, token, user_id)
     check_style_templates(r, base, anon, token)
     check_storage_isolation(r, base, anon, token, user_id)
+    check_wallpapers_are_private(r, base, anon)
     check_wallpaper_status_shape(r, base, anon, token)
     check_generate_rejects_bad_slug(r, base, anon, token)
 
