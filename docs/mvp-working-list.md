@@ -33,8 +33,11 @@ makes it pleasant.
 - [ ] **1.8 Get the live wallpaper version onto `main`.** Merged into `feature/settings-theme` on
   2026-12-26. `main` still has the older text-only fal version, so do not deploy functions from
   `main` until this branch lands there.
-- [ ] **1.9 Recheck the style picker and run one real generation** now the backend is up. Only two
-  of four styles showed while offline. *(seen)*
+- [ ] **1.9 Fix the style picker on existing installs.** After the merge it still shows two of four
+  styles in preview mode, with no warning. Signed out, the server returns an empty list, which
+  the sync treats as success, and new defaults are only added when the local store is empty. Treat
+  an empty list as a failed sync and add missing defaults. *(seen)*
+- [ ] **1.9b Sign in and run one real generation** now the backend is up.
 - [ ] **1.10 Close the backend holes.** `describe-artwork` does not check who owns the artwork.
   The live policies let any caller insert into the `wallpapers` bucket, which is public.
   *(ownership in code, policy confirmed live)*
