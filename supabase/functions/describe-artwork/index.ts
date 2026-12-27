@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { imageMediaType } from "./media-type.ts";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -45,6 +46,10 @@ serve(async (req) => {
     const imageBuffer = await imageBlob.arrayBuffer();
     // Chunked so a large image cannot blow the argument limit on String.fromCharCode.
     const bytes = new Uint8Array(imageBuffer);
+    const mediaType = imageMediaType(bytes);
+    if (!mediaType) {
+      return new Response(JSON.stringify({ error: "Unsupported artwork image format" }), { status: 415 });
+    }
     let binary = "";
     for (let i = 0; i < bytes.length; i += 0x8000) {
       binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -78,7 +83,7 @@ serve(async (req) => {
                 type: "image",
                 source: {
                   type: "base64",
-                  media_type: "image/png",
+                  media_type: mediaType,
                   data: base64Image,
                 },
               },

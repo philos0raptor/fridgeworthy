@@ -41,7 +41,7 @@ struct StylePickerView: View {
                         }
 
                         if styleSyncError != nil {
-                            Label("Couldn't refresh styles. Reconnect before generating.", systemImage: "exclamationmark.triangle.fill")
+                            Label("Couldn't refresh styles. Sign in or reconnect before generating.", systemImage: "exclamationmark.triangle.fill")
                                 .font(FW.Font.caption(12))
                                 .foregroundStyle(FW.Color.ink3)
                         }

@@ -35,18 +35,21 @@ final class CaptureViewModel {
         child: Child,
         context: ModelContext
     ) async -> Bool {
-        let filename = "\(UUID().uuidString)-prepared.png"
-        let sourceType = Self.sourceFormat(for: photo.originalData)
+        guard let originalData = ArtworkImageEncoder.strippingLocation(from: photo.originalData),
+              let preparedData = ArtworkImageEncoder.preparedJPEG(from: photo.preparedImage) else {
+            uploadError = "Couldn't prepare this photo. Please try another one."
+            return false
+        }
+        let filename = "\(UUID().uuidString)-prepared.jpg"
+        let sourceType = Self.sourceFormat(for: originalData)
         let originalFilename = "\(UUID().uuidString)-original.\(sourceType.extension)"
         let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let fileURL = documentsURL.appendingPathComponent(filename)
         let originalURL = documentsURL.appendingPathComponent(originalFilename)
 
-        guard let pngData = photo.preparedImage.pngData() else { return false }
-
         do {
-            try photo.originalData.write(to: originalURL, options: .atomic)
-            try pngData.write(to: fileURL, options: .atomic)
+            try originalData.write(to: originalURL, options: .atomic)
+            try preparedData.write(to: fileURL, options: .atomic)
         } catch {
             try? FileManager.default.removeItem(at: fileURL)
             uploadError = "Failed to save image locally"
@@ -70,14 +73,14 @@ final class CaptureViewModel {
             do {
                 try await supabaseService.ensureChildExists(id: child.id, name: child.name)
                 let originalStoragePath = try await supabaseService.uploadArtwork(
-                    imageData: photo.originalData,
+                    imageData: originalData,
                     childID: child.id,
                     contentType: sourceType.mime,
                     fileExtension: sourceType.extension
                 )
                 artwork.originalStoragePath = originalStoragePath
                 let storagePath = try await supabaseService.uploadArtwork(
-                    imageData: pngData,
+                    imageData: preparedData,
                     childID: child.id
                 )
                 _ = try await supabaseService.insertArtwork(
@@ -115,8 +118,11 @@ final class CaptureViewModel {
             let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             let originalURL = documentsURL.appendingPathComponent(originalFile)
             let preparedURL = documentsURL.appendingPathComponent(artwork.localImagePath)
-            guard let originalData = try? Data(contentsOf: originalURL),
-                  let preparedData = try? Data(contentsOf: preparedURL) else { continue }
+            // Photos saved by older versions may still hold a location or an oversized PNG.
+            guard let savedOriginal = try? Data(contentsOf: originalURL),
+                  let originalData = ArtworkImageEncoder.strippingLocation(from: savedOriginal),
+                  let preparedImage = UIImage(contentsOfFile: preparedURL.path),
+                  let preparedData = Self.uploadablePreparedData(preparedImage, at: preparedURL) else { continue }
             let sourceType = Self.sourceFormat(for: originalData)
 
             let uploadTask = Task {
@@ -162,13 +168,14 @@ final class CaptureViewModel {
     ) async -> Bool {
         await Self.memoryUploadTasks[artwork.id]?.value
 
-        guard let preparedData = photo.preparedImage.pngData() else {
+        guard let originalData = ArtworkImageEncoder.strippingLocation(from: photo.originalData),
+              let preparedData = ArtworkImageEncoder.preparedJPEG(from: photo.preparedImage) else {
             uploadError = "Couldn't prepare the replacement photo."
             return false
         }
 
-        let sourceType = Self.sourceFormat(for: photo.originalData)
-        let preparedFilename = "\(UUID().uuidString)-prepared.png"
+        let sourceType = Self.sourceFormat(for: originalData)
+        let preparedFilename = "\(UUID().uuidString)-prepared.jpg"
         let originalFilename = "\(UUID().uuidString)-original.\(sourceType.extension)"
         let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let preparedURL = documentsURL.appendingPathComponent(preparedFilename)
@@ -177,7 +184,7 @@ final class CaptureViewModel {
         let previousRemotePaths = [artwork.storagePath, artwork.originalStoragePath].compactMap { $0 }
 
         do {
-            try photo.originalData.write(to: originalURL, options: .atomic)
+            try originalData.write(to: originalURL, options: .atomic)
             try preparedData.write(to: preparedURL, options: .atomic)
         } catch {
             try? FileManager.default.removeItem(at: originalURL)
@@ -209,7 +216,7 @@ final class CaptureViewModel {
             do {
                 try await supabaseService.ensureChildExists(id: child.id, name: child.name)
                 let originalPath = try await supabaseService.uploadArtwork(
-                    imageData: photo.originalData,
+                    imageData: originalData,
                     childID: child.id,
                     contentType: sourceType.mime,
                     fileExtension: sourceType.extension
@@ -311,7 +318,7 @@ final class CaptureViewModel {
 
     func processImage(_ image: UIImage, originalData: Data? = nil) async {
         selectedImage = image
-        originalImageData = originalData ?? image.pngData()
+        originalImageData = originalData ?? image.jpegData(compressionQuality: 0.95)
         processingImage = preparationService.orientedForProcessing(image)
         processedImage = nil
         paperCorners = nil
@@ -364,21 +371,24 @@ final class CaptureViewModel {
     /// Returns true on success so the caller can navigate away.
     func saveArtwork(for child: Child, context: ModelContext) async -> Bool {
         guard hasChosenPreparation, let image = processedImage,
-              let originalData = originalImageData else { return false }
+              let sourceData = originalImageData else { return false }
+        guard let originalData = ArtworkImageEncoder.strippingLocation(from: sourceData),
+              let preparedData = ArtworkImageEncoder.preparedJPEG(from: image) else {
+            uploadError = "Couldn't prepare this photo. Please try another one."
+            return false
+        }
 
         // The source is written first; a prepared image can never be the only local copy.
         let sourceType = Self.sourceFormat(for: originalData)
         let originalFilename = pendingArtwork?.originalLocalImagePath ?? "\(UUID().uuidString)-original.\(sourceType.extension)"
-        let filename = pendingArtwork?.localImagePath ?? "\(UUID().uuidString)-prepared.png"
+        let filename = pendingArtwork?.localImagePath ?? "\(UUID().uuidString)-prepared.jpg"
         let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let fileURL = documentsURL.appendingPathComponent(filename)
         let originalURL = documentsURL.appendingPathComponent(originalFilename)
 
-        guard let pngData = image.pngData() else { return false }
-
         do {
             try originalData.write(to: originalURL, options: .atomic)
-            try pngData.write(to: fileURL, options: .atomic)
+            try preparedData.write(to: fileURL, options: .atomic)
         } catch {
             try? FileManager.default.removeItem(at: fileURL)
             uploadError = "Failed to save image locally"
@@ -424,7 +434,7 @@ final class CaptureViewModel {
             if let existing = artwork.storagePath {
                 storagePath = existing
             } else {
-                storagePath = try await supabaseService.uploadArtwork(imageData: pngData, childID: child.id)
+                storagePath = try await supabaseService.uploadArtwork(imageData: preparedData, childID: child.id)
                 artwork.storagePath = storagePath
             }
             _ = try await supabaseService.insertArtwork(
@@ -477,6 +487,15 @@ final class CaptureViewModel {
         errorMessage = nil
         uploadError = nil
         isUploading = false
+    }
+
+    /// Reuses a file this version already prepared, to avoid recompressing it.
+    private static func uploadablePreparedData(_ image: UIImage, at url: URL) -> Data? {
+        if url.pathExtension == "jpg", let data = try? Data(contentsOf: url),
+           data.count <= ArtworkImageEncoder.maxBytes {
+            return data
+        }
+        return ArtworkImageEncoder.preparedJPEG(from: image)
     }
 
     private static func sourceFormat(for data: Data) -> (extension: String, mime: String) {

@@ -18,13 +18,15 @@ makes it pleasant.
   path has no Sign in with Apple entitlement file in the repo, and the Apple provider is turned
   off with no client ID in the live Supabase project. Done when a real Apple ID signs
   in on a device and a `profiles` row appears. *(code)*
-- [ ] **1.3 Shrink images before saving and uploading.** 3–4 MB photos became 18–22 MB PNGs
-  *(seen)*. Claude's limit is 10 MB per base64 image, so `describe-artwork` should reject them.
-  Use a downscaled JPEG, and send its true media type (the function hard-codes `image/png`).
-  The live generator also stops at 48 MB of input in total, so about three of today's PNGs
-  would fail a weekly or monthly collection.
-- [ ] **1.4 Strip location data.** The untouched original is kept and uploaded; 2 of 3 test
-  originals carried GPS coordinates. *(seen locally, upload in code)*
+- [x] **1.3 Shrink images before saving and uploading.** Prepared images are now JPEGs of at most
+  3 MB and 2560 px. The same photo went from 22 MB to 1.6 MB.
+- [ ] **1.3b Deploy the updated `describe-artwork`.** It now reads the real image type. The live
+  version still labels everything PNG, so descriptions of the new JPEGs should fail until this is
+  deployed. Merge PR 30 first: it holds the rest of the live version.
+- [x] **1.4 Strip location data.** Removed before saving and uploading, and when older unsynced
+  photos are retried.
+- [ ] **1.4b Clean up older photos.** Originals already in the cloud, or saved on phones by earlier
+  builds, may still contain a location.
 - [ ] **1.5 Restore from the cloud.** `fetchChildren()` is never called, so a new phone or a
   reinstall shows an empty app. *(code)*
 - [ ] **1.6 One note per child.** Notes are shared by day: Kaia's art showed Emma's note. *(seen)*
@@ -33,10 +35,8 @@ makes it pleasant.
 - [ ] **1.8 Get the live wallpaper version onto `main`.** Merged into `feature/settings-theme` on
   2026-12-26. `main` still has the older text-only fal version, so do not deploy functions from
   `main` until this branch lands there.
-- [ ] **1.9 Fix the style picker on existing installs.** After the merge it still shows two of four
-  styles in preview mode, with no warning. Signed out, the server returns an empty list, which
-  the sync treats as success, and new defaults are only added when the local store is empty. Treat
-  an empty list as a failed sync and add missing defaults. *(seen)*
+- [x] **1.9 Fix the style picker on existing installs.** An empty server list now counts as a failed
+  sync, and missing styles are added.
 - [ ] **1.9b Sign in and run one real generation** now the backend is up.
 - [ ] **1.10 Close the backend holes.** `describe-artwork` does not check who owns the artwork.
   The live policies let any caller insert into the `wallpapers` bucket, which is public.
@@ -81,7 +81,7 @@ makes it pleasant.
 ## Phase 4: keep it working
 
 - [ ] **4.1 Run the offline tests in CI.** They exist, but CI only builds the app and runs the
-  backend checks. All 10 Swift logic tests and the wallpaper period test pass.
+  backend checks. All 12 Swift logic tests and 3 Node tests pass.
 - [ ] **4.2 Fix or update the 3 failing UI contract checks.** Two also fail on the last commit;
   `check_settings` fails only with the current uncommitted changes.
 - [ ] **4.3 Add an Xcode test target** (issue 18).

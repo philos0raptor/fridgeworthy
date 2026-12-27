@@ -145,7 +145,7 @@ struct MainTabView: View {
         }
         .fullScreenCover(isPresented: $showCamera, onDismiss: {
             if let capturedImage {
-                if let data = capturedImage.pngData() {
+                if let data = capturedImage.jpegData(compressionQuality: 0.95) {
                     reviewItem = ArtworkReviewItem(image: capturedImage, originalData: data)
                 }
                 self.capturedImage = nil

@@ -1,6 +1,7 @@
 import UIKit
 
-/// The reviewed display image and the unchanged full-resolution source travel together.
+/// The reviewed display image and the full-resolution source travel together. Location data is
+/// removed from the source before it is saved or uploaded.
 struct PendingArtworkPhoto: Identifiable {
     let id = UUID()
     let preparedImage: UIImage

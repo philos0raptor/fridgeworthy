@@ -91,7 +91,7 @@ final class SupabaseService {
     /// The path is `{profileID}/{childID}/{uuid}.{extension}`. That leading profile segment is
     /// what the storage policy checks (see `002_scope_artwork_storage.sql`), so uploading
     /// outside your own prefix is rejected by Postgres rather than trusted from the client.
-    func uploadArtwork(imageData: Data, childID: UUID, contentType: String = "image/png", fileExtension: String = "png") async throws -> String {
+    func uploadArtwork(imageData: Data, childID: UUID, contentType: String = "image/jpeg", fileExtension: String = "jpg") async throws -> String {
         let profileID = try await client.auth.session.user.id
         let path = "\(profileID.uuidString.lowercased())/\(childID.uuidString.lowercased())/\(UUID().uuidString.lowercased()).\(fileExtension)"
 

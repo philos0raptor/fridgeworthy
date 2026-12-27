@@ -10,11 +10,20 @@ enum StyleTemplateSyncService {
     /// than let a styled-but-unusable picker look healthy.
     private(set) static var lastSyncError: String?
 
+    private enum SyncError: LocalizedError {
+        case noStylesReturned
+        var errorDescription: String? { "The server returned no styles. Sign in to refresh them." }
+    }
+
     static func sync(context: ModelContext) async {
         lastSyncError = nil
 
         do {
             let remoteDTOs = try await SupabaseService.shared.fetchStyleTemplates()
+
+            guard StyleSyncPolicy.isUsable(remoteCount: remoteDTOs.count) else {
+                throw SyncError.noStylesReturned
+            }
 
             let local = try context.fetch(FetchDescriptor<StyleTemplate>())
 
@@ -56,18 +65,23 @@ enum StyleTemplateSyncService {
             lastSyncError = error.localizedDescription
         }
 
-        seedDefaultsIfEmpty(context: context)
+        seedMissingDefaults(context: context, syncFailed: lastSyncError != nil)
     }
 
-    /// Inserts the built-in style templates if the local store has none.
+    /// Inserts any built-in style the local store lacks, so older installs gain new styles too.
     /// Matches the active styles in supabase/migrations/008_wallpaper_style_choices.sql so
     /// the picker is usable in dev without a live Supabase backend.
-    private static func seedDefaultsIfEmpty(context: ModelContext) {
+    private static func seedMissingDefaults(context: ModelContext, syncFailed: Bool) {
         let descriptor = FetchDescriptor<StyleTemplate>()
         let existing = (try? context.fetch(descriptor)) ?? []
-        guard existing.isEmpty else { return }
+        let missing = StyleSyncPolicy.slugsToSeed(
+            local: existing.map(\.slug),
+            defaults: Self.defaults.map(\.slug),
+            syncFailed: syncFailed
+        )
+        guard !missing.isEmpty else { return }
 
-        for defaults in Self.defaults {
+        for defaults in Self.defaults where missing.contains(defaults.slug) {
             context.insert(StyleTemplate(
                 slug: defaults.slug,
                 name: defaults.name,
