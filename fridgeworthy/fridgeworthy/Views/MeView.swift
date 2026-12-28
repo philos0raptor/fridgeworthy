@@ -18,6 +18,7 @@ struct MeView: View {
 
     @State private var showAddChild = false
     @State private var newChildName = ""
+    @State private var childrenViewModel = ChildrenViewModel()
     @State private var childToEdit: Child?
     @State private var showEditChild = false
     @State private var showDeleteChild = false
@@ -187,6 +188,24 @@ struct MeView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This will also delete all their artwork and wallpapers.")
+        }
+        .disabled(childrenViewModel.isDeleting)
+        .interactiveDismissDisabled(childrenViewModel.isDeleting)
+        .overlay {
+            if childrenViewModel.isDeleting {
+                ProgressView("Deleting…")
+                    .font(FW.Font.body(15, weight: .medium))
+                    .padding(24)
+                    .background(FW.Color.paper, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+        }
+        .alert("Delete a child", isPresented: Binding(
+            get: { childrenViewModel.errorMessage != nil },
+            set: { if !$0 { childrenViewModel.errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(childrenViewModel.errorMessage ?? "")
         }
         .alert("Help", isPresented: $showHelpMessage) {
             Button("OK", role: .cancel) {}
@@ -456,21 +475,15 @@ struct MeView: View {
     }
 
     private func addChild() {
-        let trimmed = newChildName.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return }
-        let child = Child(name: trimmed)
-        modelContext.insert(child)
-
-        guard let profileID = authService.currentUserID else { return }
-        Task {
-            _ = try? await SupabaseService.shared.insertChild(id: child.id, name: trimmed, profileID: profileID)
-        }
+        childrenViewModel.add(name: newChildName, accountID: authService.currentUserID, context: modelContext)
     }
 
     private func deleteChild() {
         guard let child = childToEdit else { return }
-        modelContext.delete(child)
         childToEdit = nil
+        Task {
+            await childrenViewModel.delete(child, accountID: authService.currentUserID, context: modelContext)
+        }
     }
 }
 
@@ -479,6 +492,8 @@ struct MeView: View {
 struct EditChildSheet: View {
     @Bindable var child: Child
     let orderedChildIDs: [UUID]
+    @Environment(AuthService.self) private var authService
+    @State private var originalName = ""
     @AppStorage("fridgeTheme") private var fridgeTheme = "system"
     @AppStorage("memoryFont") private var memoryFont = "rounded"
 
@@ -546,6 +561,16 @@ struct EditChildSheet: View {
         .scrollIndicators(.hidden)
         .preferredColorScheme(selectedColorScheme)
         .presentationDragIndicator(.visible)
+        .onAppear { originalName = child.name }
+        .onChange(of: child.name) { child.needsCloudSave = true }
+        .onChange(of: child.colorIndex) { child.needsCloudSave = true }
+        .onDisappear {
+            let trimmed = child.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = trimmed.isEmpty ? originalName : trimmed
+            if child.name != name { child.name = name }
+            try? child.modelContext?.save()
+            ChildrenViewModel.save(child, accountID: authService.currentUserID)
+        }
     }
 
     private var defaultColorIndex: Int {

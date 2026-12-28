@@ -9,6 +9,9 @@ final class Child {
     var birthDate: Date?
     var colorIndex: Int?
     var createdAt: Date
+    /// The cloud lacks this child's latest name or colour. Defaults to true so children saved
+    /// by older versions, which never sent edits, are sent once.
+    var needsCloudSave: Bool = true
 
     var parent: UserProfile?
 

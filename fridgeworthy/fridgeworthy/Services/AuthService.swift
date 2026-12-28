@@ -13,6 +13,12 @@ final class AuthService {
     private var isPrototypeSession = false
     #endif
 
+    /// Whose local data to open, or nil while signed out.
+    var storeOwner: LocalStoreOwner? {
+        guard isAuthenticated else { return nil }
+        return currentUserID.map(LocalStoreOwner.account) ?? .preview
+    }
+
     private var supabase: SupabaseClient { SupabaseService.shared.client }
 
     #if DEBUG

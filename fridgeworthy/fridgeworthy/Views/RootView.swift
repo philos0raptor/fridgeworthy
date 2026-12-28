@@ -4,7 +4,6 @@ import SwiftData
 struct RootView: View {
     @Environment(AuthService.self) private var authService
     @Environment(RevenueCatService.self) private var revenueCatService
-    @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var hasRestoredSession = false
@@ -26,10 +25,17 @@ struct RootView: View {
     private let debugSkipAuth = false
     #endif
 
+    private var storeOwner: LocalStoreOwner? {
+        debugSkipAuth ? .preview : authService.storeOwner
+    }
+
     var body: some View {
         ZStack {
-            if debugSkipAuth || authService.isAuthenticated {
+            if let storeOwner {
                 MainTabView()
+                    .modelContainer(AccountStores.container(for: storeOwner))
+                    // A new identity per account, so no screen keeps the previous one's children.
+                    .id(storeOwner)
                     .allowsHitTesting(!showsEntryOverlay || debugSkipAuth)
                     .accessibilityHidden(showsEntryOverlay && !debugSkipAuth)
             }
@@ -88,9 +94,20 @@ struct RootView: View {
                 showsEntryOverlay = true
             }
         }
+        .onChange(of: storeOwner) { previous, _ in
+            // An upload still running would otherwise continue as the next account.
+            if previous != nil { CaptureViewModel.cancelUploads() }
+        }
+        .task(id: storeOwner) {
+            guard case .account(let accountID) = storeOwner else { return }
+            ChildrenViewModel.saveWaiting(
+                accountID: accountID,
+                context: AccountStores.container(for: .account(accountID)).mainContext
+            )
+        }
         .onAppear {
             if debugSkipAuth {
-                SeedDataService.seedIfNeeded(modelContext: modelContext)
+                SeedDataService.seedIfNeeded(modelContext: AccountStores.container(for: .preview).mainContext)
             }
         }
     }
@@ -113,6 +130,7 @@ struct RootView: View {
     }
 
     private func ensureLocalProfile(userID: UUID) {
+        let modelContext = AccountStores.container(for: .account(userID)).mainContext
         let userIDString = userID.uuidString
         let descriptor = FetchDescriptor<UserProfile>(
             predicate: #Predicate { $0.supabaseID == userIDString }

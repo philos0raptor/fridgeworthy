@@ -56,6 +56,55 @@ final class SupabaseService {
             .value
     }
 
+    /// Creates the child or updates its name and colour.
+    func saveChild(id: UUID, profileID: UUID, name: String, colorIndex: Int?, createdAt: Date) async throws {
+        let row = ChildRow(
+            id: id,
+            profileID: profileID,
+            name: name,
+            colorIndex: colorIndex,
+            createdAt: ISO8601DateFormatter().string(from: createdAt)
+        )
+        try await client.from("children")
+            .upsert(row, returning: .minimal)
+            .execute()
+    }
+
+    /// Deletes a child with all their drawings and wallpapers. Throws if the child is still
+    /// there; returns false if the child is gone but some drawing files are not.
+    func deleteChild(id: UUID) async throws -> Bool {
+        // Without a session the delete below would match nothing and still look successful.
+        let profileID = try await client.auth.session.user.id
+
+        // Access to wallpaper files is checked through the child's row, so they go first.
+        try await removeFolder(id.uuidString.lowercased(), bucket: "wallpapers")
+        try await client.from("children")
+            .delete()
+            .eq("id", value: id.uuidString)
+            .execute()
+
+        // Older versions stored artwork under uppercase folder names.
+        let folder = "\(profileID.uuidString)/\(id.uuidString)"
+        do {
+            try await removeFolder(folder.lowercased(), bucket: "artworks")
+            try await removeFolder(folder, bucket: "artworks")
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func removeFolder(_ folder: String, bucket: String) async throws {
+        let files = client.storage.from(bucket)
+        while true {
+            let found = try await files.list(path: folder, options: SearchOptions(limit: 100))
+            guard !found.isEmpty else { return }
+            let removed = try await files.remove(paths: found.map { "\(folder)/\($0.name)" })
+            // Storage skips files it won't let us delete instead of reporting an error.
+            guard !removed.isEmpty else { throw FileRemovalError() }
+        }
+    }
+
     /// A child may have been saved locally while its first cloud insert failed.
     /// Confirm the signed-in account owns it before uploading an artwork row.
     func ensureChildExists(id: UUID, name: String) async throws {
@@ -220,7 +269,25 @@ final class SupabaseService {
     }
 }
 
+private struct FileRemovalError: Error {}
+
 // MARK: - DTOs
+
+/// A missing colour is left out of the request, so it never clears one saved earlier.
+nonisolated struct ChildRow: Encodable, Sendable {
+    let id: UUID
+    let profileID: UUID
+    let name: String
+    let colorIndex: Int?
+    let createdAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, name
+        case profileID = "profile_id"
+        case colorIndex = "color_index"
+        case createdAt = "created_at"
+    }
+}
 
 struct StyleTemplateDTO: Codable, Identifiable, Sendable {
     let id: UUID

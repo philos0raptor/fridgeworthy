@@ -1,5 +1,4 @@
 import SwiftUI
-import SwiftData
 import RevenueCat
 import reactnativeartworkbrownfield
 
@@ -8,24 +7,6 @@ struct FridgeworthyApp: App {
     @AppStorage("fridgeTheme") private var fridgeTheme = "system"
     @State private var authService = AuthService()
     @State private var revenueCatService = RevenueCatService()
-
-    var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            UserProfile.self,
-            Child.self,
-            Artwork.self,
-            StyleTemplate.self,
-            Wallpaper.self,
-            GenerationJob.self,
-        ])
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-
-        do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
-        } catch {
-            fatalError("Could not create ModelContainer: \(error)")
-        }
-    }()
 
     var body: some Scene {
         WindowGroup {
@@ -37,7 +18,6 @@ struct FridgeworthyApp: App {
                     await revenueCatService.checkSubscriptionStatus()
                 }
         }
-        .modelContainer(sharedModelContainer)
     }
 
     private var selectedColorScheme: ColorScheme? {

@@ -16,6 +16,7 @@ struct HomeView: View {
     @State private var showMonthPicker = false
     @State private var showAddChild = false
     @State private var newChildName = ""
+    @State private var childrenViewModel = ChildrenViewModel()
 
     private let calendar = Calendar.current
 
@@ -292,20 +293,7 @@ struct HomeView: View {
     }
 
     private func addChild() {
-        let trimmed = newChildName.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return }
-
-        let child = Child(name: trimmed)
-        modelContext.insert(child)
+        childrenViewModel.add(name: newChildName, accountID: authService.currentUserID, context: modelContext)
         newChildName = ""
-
-        guard let profileID = authService.currentUserID else { return }
-        Task {
-            _ = try? await SupabaseService.shared.insertChild(
-                id: child.id,
-                name: trimmed,
-                profileID: profileID
-            )
-        }
     }
 }
