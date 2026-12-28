@@ -291,6 +291,29 @@ final class SupabaseService {
         return response.wallpaperID
     }
 
+    /// The child's finished wallpapers, newest first.
+    func fetchPastWallpapers(childID: UUID) async throws -> [PastWallpaper] {
+        // Without a session the server answers with an empty list, which would look like
+        // every wallpaper is gone.
+        _ = try await client.auth.session
+        let rows: [PastWallpaperDTO] = try await client.from("wallpapers")
+            .select("id, created_at, period_start, period_end, style_templates(name)")
+            .eq("child_id", value: childID.uuidString)
+            .eq("status", value: "complete")
+            .order("created_at", ascending: false)
+            .execute()
+            .value
+        return rows.map { row in
+            PastWallpaper(
+                id: row.id,
+                styleName: row.style?.name ?? "Wallpaper",
+                createdAt: ArtworkTimestamp.parse(row.createdAt) ?? .distantPast,
+                periodStart: row.periodStart.flatMap(ArtworkTimestamp.parse),
+                periodEnd: row.periodEnd.flatMap(ArtworkTimestamp.parse)
+            )
+        }
+    }
+
     /// Asks the server to resolve an in-flight generation, returning the current status.
     ///
     /// The server runs image editing in the background. This function returns the
@@ -389,6 +412,24 @@ nonisolated struct ArtworkDTO: Codable, Identifiable, Sendable {
         case storagePath = "image_url"
         case originalStoragePath = "original_image_url"
         case createdAt = "created_at"
+    }
+}
+
+nonisolated struct PastWallpaperDTO: Decodable, Sendable {
+    struct Style: Decodable, Sendable { let name: String }
+
+    let id: UUID
+    let createdAt: String
+    let periodStart: String?
+    let periodEnd: String?
+    let style: Style?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case createdAt = "created_at"
+        case periodStart = "period_start"
+        case periodEnd = "period_end"
+        case style = "style_templates"
     }
 }
 

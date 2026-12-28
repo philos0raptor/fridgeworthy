@@ -21,6 +21,8 @@ struct HandUpArtView: View {
     @State private var showStylePicker = false
     @State private var selectedStyle: StyleTemplate?
     @State private var showStyledWallpaper = false
+    @State private var showPastWallpapers = false
+    @Environment(AuthService.self) private var authService
     @Environment(RestoreViewModel.self) private var restoreViewModel
 
     private var selectedChild: Child? {
@@ -55,6 +57,16 @@ struct HandUpArtView: View {
                 if !artworks.isEmpty {
                     wallpaperSection
                 }
+                // Preview mode has no account to read them from.
+                if selectedChild != nil, authService.currentUserID != nil {
+                    choiceCard(
+                        icon: "clock.arrow.circlepath",
+                        title: "Past wallpapers",
+                        detail: "Open, save or share ones you’ve already made."
+                    ) {
+                        showPastWallpapers = true
+                    }
+                }
             }
             .padding(.horizontal, 24)
             .padding(.top, 24)
@@ -79,6 +91,11 @@ struct HandUpArtView: View {
                     showStylePicker = false
                     showStyledWallpaper = true
                 }
+            }
+        }
+        .navigationDestination(isPresented: $showPastWallpapers) {
+            if let child = selectedChild {
+                PastWallpapersView(childID: child.id, childName: child.name)
             }
         }
         .navigationDestination(isPresented: $showStyledWallpaper) {

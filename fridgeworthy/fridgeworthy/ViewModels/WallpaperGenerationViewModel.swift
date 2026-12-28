@@ -1,22 +1,17 @@
+import Foundation
 import SwiftData
-import UIKit
 
 @MainActor
 @Observable
 final class WallpaperGenerationViewModel {
     var selectedStyle: StyleTemplate?
     var generationStatus: GenerationStatus = .pending
-    /// The finished wallpaper, downloaded so it can be shown, saved and shared as an image.
-    /// Its link is private and expires, so the link itself is never shared.
-    var wallpaperImage: UIImage?
-    var wallpaperFileURL: URL?
-    var downloadError: String?
+    let download = WallpaperDownloadViewModel()
     var isGenerating = false
     var errorMessage: String?
 
     private let supabaseService = SupabaseService.shared
     private let artworkUploader = CaptureViewModel()
-    private var finishedJobID: UUID?
     private var pollingTask: Task<Void, Never>?
 
     func generate(for child: Child, style: StyleTemplate, period: ArtworkPeriod? = nil, authService: AuthService, context: ModelContext) {
@@ -29,9 +24,7 @@ final class WallpaperGenerationViewModel {
         isGenerating = true
         generationStatus = .processing
         errorMessage = nil
-        wallpaperImage = nil
-        wallpaperFileURL = nil
-        downloadError = nil
+        download.reset()
 
         pollingTask = Task {
             do {
@@ -126,7 +119,6 @@ final class WallpaperGenerationViewModel {
                 consecutiveFailures = 0
 
                 if status.status == "complete" {
-                    finishedJobID = jobID
                     generationStatus = .complete
                     job.status = .complete
                     job.completedAt = Date()
@@ -140,7 +132,7 @@ final class WallpaperGenerationViewModel {
                     context.insert(wallpaper)
 
                     isGenerating = false
-                    await downloadWallpaper(from: status.imageURL)
+                    await download.open(jobID, link: status.imageURL)
                     return
                 } else if status.status == "failed" {
                     generationStatus = .failed
@@ -171,32 +163,6 @@ final class WallpaperGenerationViewModel {
             errorMessage = "Generation is taking longer than expected. Please check your wallpapers again shortly."
             generationStatus = .failed
             isGenerating = false
-        }
-    }
-
-    /// Asks for a fresh link and downloads again. Never starts a new paid generation.
-    func retryDownload() async {
-        guard let finishedJobID else { return }
-        downloadError = nil
-        let status = try? await supabaseService.pollWallpaperStatus(jobID: finishedJobID)
-        await downloadWallpaper(from: status?.imageURL)
-    }
-
-    private func downloadWallpaper(from link: String?) async {
-        do {
-            guard let link, let url = URL(string: link) else { throw URLError(.badURL) }
-            let (data, response) = try await URLSession.shared.data(from: url)
-            guard (response as? HTTPURLResponse)?.statusCode == 200, let image = UIImage(data: data) else {
-                throw URLError(.badServerResponse)
-            }
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let file = folder.appendingPathComponent("Fridgeworthy wallpaper.\(url.pathExtension)")
-            try data.write(to: file, options: .atomic)
-            wallpaperFileURL = file
-            wallpaperImage = image
-        } catch {
-            downloadError = "Your wallpaper is ready, but it couldn't be downloaded. Check your connection and try again."
         }
     }
 
