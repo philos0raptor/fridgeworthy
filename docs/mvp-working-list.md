@@ -32,9 +32,10 @@ makes it pleasant.
   built. Checked against the live project on 2026-12-27: on a wiped simulator, every kid, drawing,
   date and past wallpaper came back. That account had no parent notes, so restoring notes is only
   tested against a local stand-in server. Migration 010 went live the same day.
-- [ ] **1.6 One note per child.** Notes are shared by day: Kaia's art showed Emma's note. *(seen)*
-  Since 2026-12-27, looking at a day no longer copies one child's note over another's. Editing the
-  note still does.
+- [x] **1.6 One note per child.** Built 2026-12-28, tested against a local stand-in server. Each child
+  has their own note for each day, and note edits that fail to send are retried at the next launch.
+  Plan: `docs/superpowers/specs/2026-12-28-note-per-child-design.md`. Notes already copied between
+  children stay as they are.
 - [ ] **1.7 Sync child edits and deletes.** Built 2026-12-27 and tested against a local stand-in
   server. Migration 010, which it needs, went live on 2026-12-27.
 - [x] **1.7b Keep accounts apart on one phone.** Built 2026-12-27. Each account has its own local
@@ -88,7 +89,7 @@ makes it pleasant.
   download now offers a free retry; that message has not been seen on screen.
 - [ ] **3.6 Collage result.** It appears below the fold so the button seems dead, two pieces leave
   mostly blank cards, and there is no share button. *(seen)*
-- [ ] **3.7 Wallpaper history.** Finished wallpapers cannot be found again. *(code)*
+- [x] **3.7 Wallpaper history.** Done 2026-12-27: Past wallpapers in Hand Up Art.
 - [ ] **3.8 Child names.** Autocorrect rewrote a name, blank names are accepted, and delete is
   hidden behind a long press. *(seen)*
 - [ ] **3.9 Date rail** is off-centre and does not show today. *(seen)*

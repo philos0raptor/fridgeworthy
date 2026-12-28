@@ -25,6 +25,7 @@ final class CaptureViewModel {
     private var pendingArtwork: Artwork?
     private let supabaseService = SupabaseService.shared
     private static var memoryUploadTasks: [UUID: Task<Void, Never>] = [:]
+    private static var noteTasks: [UUID: Task<Void, Never>] = [:]
 
     /// Inserts a daily-memory photo locally before starting its remote upload.
     /// A failed upload never removes the keepsake from the family calendar.
@@ -91,6 +92,7 @@ final class CaptureViewModel {
                     createdAt: date
                 )
                 artwork.storagePath = storagePath
+                Self.sendNote(of: artwork)
                 artwork.remoteImageURL = try await supabaseService.signedArtworkURL(path: storagePath)
 
                 do {
@@ -107,9 +109,10 @@ final class CaptureViewModel {
         return true
     }
 
-    /// Stops every upload. The photos stay on the phone and retry later.
+    /// Stops every upload. The photos and notes stay on the phone and retry later.
     static func cancelUploads() {
         for task in memoryUploadTasks.values { task.cancel() }
+        for task in noteTasks.values { task.cancel() }
     }
 
     /// Stops these uploads and waits until none can still write to the cloud.
@@ -171,6 +174,7 @@ final class CaptureViewModel {
                     )
                     artwork.originalStoragePath = originalPath
                     artwork.storagePath = preparedPath
+                    Self.sendNote(of: artwork)
                     artwork.remoteImageURL = try? await supabaseService.signedArtworkURL(path: preparedPath)
                     try? context.save()
                     artwork.artworkDescription = try? await supabaseService.describeArtwork(artworkID: artwork.id)
@@ -268,6 +272,7 @@ final class CaptureViewModel {
                 newPaths.removeAll()
                 artwork.originalStoragePath = originalPath
                 artwork.storagePath = preparedPath
+                Self.sendNote(of: artwork)
                 artwork.remoteImageURL = try? await supabaseService.signedArtworkURL(path: preparedPath)
                 try? context.save()
                 try? await supabaseService.removeArtworkFiles(paths: previousRemotePaths)
@@ -319,20 +324,36 @@ final class CaptureViewModel {
     /// Saves one child's note for a day on each of that child's drawings.
     func updateMemoryNote(_ note: String, for artworks: [Artwork], context: ModelContext) {
         let storedNote = DailyNote.stored(note)
-        for artwork in artworks {
+        for artwork in artworks where artwork.title != storedNote {
             artwork.title = storedNote
+            artwork.needsNoteSave = true
         }
         try? context.save()
+        for artwork in artworks { Self.sendNote(of: artwork) }
+    }
 
-        Task {
-            for artwork in artworks where artwork.storagePath != nil {
-                do {
-                    try await supabaseService.updateArtworkTitle(id: artwork.id, title: storedNote)
-                } catch {
-                    uploadError = error.localizedDescription
-                }
-            }
+    /// Sends an edited note after any earlier one for the same drawing. A failure leaves it
+    /// marked for the next launch. A drawing still uploading sends its note once it is there.
+    private static func sendNote(of artwork: Artwork) {
+        guard artwork.needsNoteSave, artwork.storagePath != nil else { return }
+        let id = artwork.id
+        let previous = noteTasks[id]
+        noteTasks[id] = Task {
+            await previous?.value
+            guard !Task.isCancelled, artwork.modelContext != nil, artwork.needsNoteSave else { return }
+            let note = artwork.title
+            guard (try? await SupabaseService.shared.updateArtworkTitle(id: id, title: note)) == true,
+                  !Task.isCancelled,
+                  // Edited again while this was sending: the newer note still has to go.
+                  artwork.modelContext != nil, artwork.title == note else { return }
+            artwork.needsNoteSave = false
+            try? artwork.modelContext?.save()
         }
+    }
+
+    static func sendWaitingNotes(context: ModelContext) {
+        let waiting = FetchDescriptor<Artwork>(predicate: #Predicate { $0.needsNoteSave })
+        for artwork in (try? context.fetch(waiting)) ?? [] { sendNote(of: artwork) }
     }
 
     func processImage(_ image: UIImage, originalData: Data? = nil) async {

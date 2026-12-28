@@ -18,6 +18,8 @@ final class Artwork {
     var colorPalette: [String]
     var backgroundRemoved: Bool
     var createdAt: Date
+    /// The note was edited here and the cloud may not have it yet.
+    var needsNoteSave: Bool = false
 
     var child: Child?
 

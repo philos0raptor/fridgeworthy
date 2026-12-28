@@ -1,5 +1,8 @@
 # Fridgeworthy Daily Memory Entry
 
+> Changed 2026-12-28: the note is no longer shared by the whole day. Each child has their own.
+> See `2026-12-28-note-per-child-design.md`.
+
 ## Intent
 
 Turn each calendar day into a lightweight family memory: one shared message with one or more artwork photos. The experience should feel like paging through a small stack of keepsakes, not managing a gallery or form.

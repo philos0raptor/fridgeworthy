@@ -103,10 +103,9 @@ struct RootView: View {
         .task(id: storeOwner) {
             restoreViewModel.open(storeOwner)
             guard case .account(let accountID) = storeOwner else { return }
-            ChildrenViewModel.saveWaiting(
-                accountID: accountID,
-                context: AccountStores.container(for: .account(accountID)).mainContext
-            )
+            let context = AccountStores.container(for: .account(accountID)).mainContext
+            ChildrenViewModel.saveWaiting(accountID: accountID, context: context)
+            CaptureViewModel.sendWaitingNotes(context: context)
         }
         .onAppear {
             if debugSkipAuth {

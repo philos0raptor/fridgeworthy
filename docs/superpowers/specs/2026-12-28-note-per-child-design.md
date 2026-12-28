@@ -1,6 +1,6 @@
 # One note per child: plan for review
 
-Status: **approved 2026-12-28**. Covers working-list item 1.6.
+Status: **approved and built 2026-12-28**. Covers working-list item 1.6.
 
 ## What a parent should get
 

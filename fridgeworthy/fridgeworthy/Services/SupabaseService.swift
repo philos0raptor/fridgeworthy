@@ -220,11 +220,17 @@ final class SupabaseService {
             .value
     }
 
-    func updateArtworkTitle(id: UUID, title: String?) async throws {
-        try await client.from("artworks")
+    /// Returns false when the signed-in account has no such drawing in the cloud, which the
+    /// server does not report as an error.
+    func updateArtworkTitle(id: UUID, title: String?) async throws -> Bool {
+        struct Updated: Decodable { let id: UUID }
+        let rows: [Updated] = try await client.from("artworks")
             .update(["title": title ?? ""])
             .eq("id", value: id.uuidString)
+            .select("id")
             .execute()
+            .value
+        return !rows.isEmpty
     }
 
     func fetchArtworks(childID: UUID) async throws -> [ArtworkDTO] {
