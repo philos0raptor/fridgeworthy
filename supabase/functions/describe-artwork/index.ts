@@ -1,9 +1,10 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { imageMediaType } from "./media-type.ts";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 
 interface RequestBody {
   artwork_id: string;
@@ -11,9 +12,18 @@ interface RequestBody {
 
 serve(async (req) => {
   try {
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader) {
+      return new Response(JSON.stringify({ error: "Missing Authorization" }), { status: 401 });
+    }
     const { artwork_id }: RequestBody = await req.json();
 
-    const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+    // Act as the caller throughout, so the database and storage policies prove both the row
+    // and the file are theirs. The row alone is not enough: users write their own rows, so
+    // its path could name someone else's file.
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      global: { headers: { Authorization: authHeader } },
+    });
 
     // Fetch the artwork record
     const { data: artwork, error: artworkError } = await supabase
@@ -29,8 +39,8 @@ serve(async (req) => {
     // Download the image from storage.
     //
     // `artworks.image_url` holds a storage *path*, not a URL (see 002). The bucket is
-    // private, so fetching a URL would 400; this client carries the service-role key and
-    // reads the object directly, which also avoids depending on a signed URL that expires.
+    // private, so fetching a URL would 400; reading the object directly also avoids
+    // depending on a signed URL that expires.
     const { data: imageBlob, error: downloadError } = await supabase.storage
       .from("artworks")
       .download(artwork.image_url);
@@ -45,6 +55,10 @@ serve(async (req) => {
     const imageBuffer = await imageBlob.arrayBuffer();
     // Chunked so a large image cannot blow the argument limit on String.fromCharCode.
     const bytes = new Uint8Array(imageBuffer);
+    const mediaType = imageMediaType(bytes);
+    if (!mediaType) {
+      return new Response(JSON.stringify({ error: "Unsupported artwork image format" }), { status: 415 });
+    }
     let binary = "";
     for (let i = 0; i < bytes.length; i += 0x8000) {
       binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -67,7 +81,24 @@ serve(async (req) => {
         max_tokens: 2048,
         // A 15-word caption is not hard work; low effort keeps cost and latency down
         // without disabling thinking, which has its own failure modes.
-        output_config: { effort: "low" },
+        // A constrained schema, so the palette arrives as a real array rather than
+        // something parsed out of prose. artworks.color_palette is text[], and
+        // generate-wallpaper joins it straight into the {color_palette} prompt token.
+        output_config: {
+          effort: "low",
+          format: {
+            type: "json_schema",
+            schema: {
+              type: "object",
+              properties: {
+                description: { type: "string" },
+                colors: { type: "array", items: { type: "string" } },
+              },
+              required: ["description", "colors"],
+              additionalProperties: false,
+            },
+          },
+        },
         // Route around a safety refusal rather than returning nothing for a drawing.
         fallbacks: "default",
         messages: [
@@ -78,13 +109,16 @@ serve(async (req) => {
                 type: "image",
                 source: {
                   type: "base64",
-                  media_type: "image/png",
+                  media_type: mediaType,
                   data: base64Image,
                 },
               },
               {
                 type: "text",
-                text: "List the main subjects, colors, and mood of this child's drawing in 15 words or fewer. Be specific about what you see — animals, shapes, people, objects. Output only the description, no preamble.",
+                text:
+                  "Describe this child's drawing.\n\n" +
+                  "description: the main subjects and mood in 15 words or fewer. Be specific about what you see — animals, shapes, people, objects.\n" +
+                  "colors: up to 6 of the most prominent colours, as plain descriptive names an illustrator would use (\"sunny yellow\", \"grass green\"), ordered most prominent first. Not hex codes.",
               },
             ],
           },
@@ -109,9 +143,34 @@ serve(async (req) => {
     // Find the text block rather than taking content[0]: with thinking enabled the first
     // block is a thinking block, whose text is empty by default. Indexing blindly would
     // store "" as the description and look like a successful call.
-    const description = claudeResult.content
+    const rawText = claudeResult.content
       ?.find((block: { type: string }) => block.type === "text")
       ?.text?.trim() || "";
+
+    if (!rawText) {
+      return new Response(
+        JSON.stringify({ error: "Model returned no description" }),
+        { status: 502 }
+      );
+    }
+
+    let description = "";
+    let colors: string[] = [];
+
+    try {
+      const parsed = JSON.parse(rawText);
+      description = (parsed.description ?? "").trim();
+      colors = Array.isArray(parsed.colors)
+        ? parsed.colors
+            .filter((c: unknown): c is string => typeof c === "string" && c.trim() !== "")
+            .map((c: string) => c.trim())
+            .slice(0, 6)
+        : [];
+    } catch {
+      // The schema makes this unreachable in practice, but a caption is the valuable
+      // half — keep it rather than failing the whole call over the palette.
+      description = rawText;
+    }
 
     if (!description) {
       return new Response(
@@ -121,13 +180,16 @@ serve(async (req) => {
     }
 
     // Update artwork with description
-    await supabase
+    const { error: updateError } = await supabase
       .from("artworks")
-      .update({ description })
+      .update({ description, color_palette: colors })
       .eq("id", artwork_id);
+    if (updateError) {
+      return new Response(JSON.stringify({ error: "Could not save description" }), { status: 500 });
+    }
 
     return new Response(
-      JSON.stringify({ artwork_id, description }),
+      JSON.stringify({ artwork_id, description, colors }),
       { headers: { "Content-Type": "application/json" } }
     );
   } catch (error) {

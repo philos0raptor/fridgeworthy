@@ -127,21 +127,13 @@ struct HandUpArtView: View {
                     .font(FW.Font.body(15))
                     .foregroundStyle(FW.Color.ink3)
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(children) { child in
-                            FWChildChip(
-                                emoji: child.avatarEmoji,
-                                name: child.name,
-                                isActive: selectedChild?.id == child.id
-                            ) {
-                                selectedChildID = child.id
-                            }
-                        }
-                        .modifier(FWSelectionLayoutAnimation(selection: selectedChild?.id))
-                    }
-                }
-                .disabled(isRendering)
+                FWChildSelectionHostView(
+                    children: children,
+                    selectedChildID: selectedChild?.id,
+                    disabled: isRendering,
+                    onSelect: { id in selectedChildID = id }
+                )
+                .frame(height: 40)
             }
         }
     }
@@ -317,7 +309,7 @@ struct HandUpArtView: View {
             choiceCard(
                 icon: "sparkles",
                 title: "Styled wallpaper",
-                detail: "A new scene inspired by their art’s colors and story."
+                detail: "Their drawings combined in one refined composition."
             ) {
                 showStylePicker = true
             }

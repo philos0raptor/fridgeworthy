@@ -194,7 +194,7 @@ def check_auth(r: Results, base: str, anon: str, token: str, user_id: str) -> No
 
 
 def check_style_templates(r: Results, base: str, anon: str, token: str) -> None:
-    """#11 — slugs are the cross-boundary identity and must match the Swift defaults."""
+    """#11 — active picker slugs must exist remotely; historical rows may remain."""
     section("Style template slugs (#11)")
     headers = {"apikey": anon, "Authorization": f"Bearer {token}"}
 
@@ -219,22 +219,18 @@ def check_style_templates(r: Results, base: str, anon: str, token: str) -> None:
 
     r.check("every template has a slug", all(row.get("slug") for row in rows), f"{len(rows)} rows")
 
-    expected = {
+    active = {
+        "original",
         "watercolor-garden",
-        "geometric-mosaic",
         "pencil-sketch",
-        "storybook-adventure",
-        "cut-paper-collage",
-        "pop-art-burst",
+        "muted-oil-paint",
     }
     actual = {row.get("slug") for row in rows}
-    # This is the #11 regression guard: if the Swift defaults in
-    # StyleTemplateSyncService drift from the migration's backfill, an offline-seeded
-    # style stops resolving server-side and every generation 404s.
+    # Historical style rows remain so existing wallpapers keep valid foreign keys.
     r.check(
-        "server slugs match the Swift defaults exactly",
-        actual == expected,
-        f"missing {sorted(expected - actual)}, unexpected {sorted(actual - expected)}",
+        "all active picker slugs exist on the server",
+        active <= actual,
+        f"missing {sorted(active - actual)}",
     )
 
 
@@ -269,6 +265,29 @@ def check_storage_isolation(r: Results, base: str, anon: str, token: str, user_i
         r.check("own object can be signed for display", status == 200 and bool(signed), f"HTTP {status}")
 
         request("DELETE", f"{base}/storage/v1/object/artworks/{own_path}", headers)
+
+
+def check_wallpapers_are_private(r: Results, base: str, anon: str) -> None:
+    """Holding the app's public key must not expose any child's wallpapers."""
+    section("Wallpaper privacy")
+    headers = {"apikey": anon, "Authorization": f"Bearer {anon}"}
+
+    status, payload, _ = request(
+        "POST", f"{base}/storage/v1/object/list/wallpapers", headers, {"prefix": "", "limit": 10}
+    )
+    r.check("strangers cannot list wallpapers", as_json(payload) == [], f"HTTP {status}: {payload[:160]!r}")
+
+    status, payload, _ = request(
+        "POST", f"{base}/storage/v1/object/wallpapers/contract-test/probe.txt", headers, b"probe"
+    )
+    r.check("strangers cannot upload wallpapers", status in (400, 401, 403), f"HTTP {status}")
+
+    status, payload, _ = request("GET", f"{base}/storage/v1/object/public/wallpapers/any/file.png")
+    r.check(
+        "the bucket is not public",
+        status == 400 and b"Bucket not found" in payload,
+        f"HTTP {status}: {payload[:160]!r}",
+    )
 
 
 def check_wallpaper_status_shape(r: Results, base: str, anon: str, token: str) -> None:
@@ -315,6 +334,38 @@ def check_generate_rejects_bad_slug(r: Results, base: str, anon: str, token: str
         status == 404 and "not found" in json.dumps(body).lower(),
         f"HTTP {status}: {payload[:160]!r}",
     )
+
+
+def check_describe_requires_ownership(
+    r: Results, base: str, anon: str, token: str, user_id: str
+) -> None:
+    """Refused before any Claude call, so this costs nothing while the check holds."""
+    section("describe-artwork ownership")
+    headers = {"apikey": anon, "Authorization": f"Bearer {token}"}
+    status, payload, _ = request(
+        "GET", f"{base}/rest/v1/children?select=id&profile_id=eq.{user_id}&limit=1", headers
+    )
+    children = as_json(payload) or []
+    if not children:
+        r.skip("strangers cannot describe someone's artwork", "no child row")
+        return
+
+    artwork_id = str(uuid.uuid4())
+    status, payload, _ = request(
+        "POST",
+        f"{base}/rest/v1/artworks",
+        headers,
+        {"id": artwork_id, "child_id": children[0]["id"], "image_url": f"{uuid.uuid4()}/x/y.jpg"},
+    )
+    if not r.check("test artwork row created", status in (200, 201), f"HTTP {status}: {payload[:160]!r}"):
+        return
+
+    url = f"{base}/functions/v1/describe-artwork"
+    stranger = {"apikey": anon, "Authorization": f"Bearer {anon}"}
+    status, payload, _ = request("POST", url, stranger, {"artwork_id": artwork_id})
+    r.check("strangers cannot describe someone's artwork", status == 404, f"HTTP {status}: {payload[:160]!r}")
+
+    request("DELETE", f"{base}/rest/v1/artworks?id=eq.{artwork_id}", headers)
 
 
 def check_describe_artwork(r: Results, base: str, anon: str, token: str, user_id: str) -> None:
@@ -527,6 +578,8 @@ def main() -> int:
     check_auth(r, base, anon, token, user_id)
     check_style_templates(r, base, anon, token)
     check_storage_isolation(r, base, anon, token, user_id)
+    check_wallpapers_are_private(r, base, anon)
+    check_describe_requires_ownership(r, base, anon, token, user_id)
     check_wallpaper_status_shape(r, base, anon, token)
     check_generate_rejects_bad_slug(r, base, anon, token)
 

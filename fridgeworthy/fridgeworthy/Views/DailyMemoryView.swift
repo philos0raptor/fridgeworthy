@@ -9,8 +9,10 @@ struct DailyMemoryView: View {
     @Query(sort: \Child.createdAt) private var children: [Child]
 
     @Binding var pendingImages: [PendingArtworkPhoto]
+    @Binding var replacementRequest: ArtworkReplacementRequest?
     let initialChild: Child?
     let onRequestPhoto: (Date) -> Void
+    let onRequestReplace: (Artwork) -> Void
     let onDisplayedDateChanged: (Date) -> Void
     let onNoteFocusChanged: (Bool) -> Void
 
@@ -22,6 +24,8 @@ struct DailyMemoryView: View {
     @State private var note = ""
     @State private var isEditingNote = false
     @State private var isPersisting = false
+    @State private var deletingPhotoIDs: Set<UUID> = []
+    @State private var focusedPhotoID: UUID?
     @State private var viewModel = CaptureViewModel()
     @AppStorage("memoryFont") private var memoryFont = "rounded"
 
@@ -31,15 +35,19 @@ struct DailyMemoryView: View {
         initialDate: Date,
         initialChild: Child?,
         pendingImages: Binding<[PendingArtworkPhoto]>,
+        replacementRequest: Binding<ArtworkReplacementRequest?>,
         onRequestPhoto: @escaping (Date) -> Void,
+        onRequestReplace: @escaping (Artwork) -> Void,
         onDisplayedDateChanged: @escaping (Date) -> Void,
         onNoteFocusChanged: @escaping (Bool) -> Void
     ) {
         _displayedDate = State(initialValue: initialDate)
         _railDatePosition = State(initialValue: Calendar.current.startOfDay(for: initialDate))
         _pendingImages = pendingImages
+        _replacementRequest = replacementRequest
         self.initialChild = initialChild
         self.onRequestPhoto = onRequestPhoto
+        self.onRequestReplace = onRequestReplace
         self.onDisplayedDateChanged = onDisplayedDateChanged
         self.onNoteFocusChanged = onNoteFocusChanged
     }
@@ -151,6 +159,8 @@ struct DailyMemoryView: View {
             syncPendingCarouselFiles()
             registerCarouselListener()
             persistPendingImagesIfNeeded()
+            processReplacementIfNeeded()
+            viewModel.retryUnuploadedMemoryImages(artworksForDisplayedDate, context: modelContext)
         }
         .onChange(of: displayedDate) { _, newDate in
             railDatePosition = calendar.startOfDay(for: newDate)
@@ -170,6 +180,9 @@ struct DailyMemoryView: View {
             reconcileSelectedEntryChild()
             syncPendingCarouselFiles()
             persistPendingImagesIfNeeded()
+        }
+        .onChange(of: replacementRequest?.id) { _, _ in
+            processReplacementIfNeeded()
         }
         .onChange(of: isComposingNote) { _, isComposing in
             onNoteFocusChanged(isComposing)
@@ -376,31 +389,15 @@ struct DailyMemoryView: View {
     }
 
     private var childSelector: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(childrenWithArtworkOnDisplayedDate) { child in
-                    let isSelected = selectedEntryChild?.id == child.id
-                    let color = FW.Color.childColor(
-                        id: child.id,
-                        orderedChildIDs: orderedChildIDs,
-                        customIndex: child.colorIndex
-                    )
-
-                    FWAnimatedSelectionChip(
-                        name: child.name,
-                        colorTint: color,
-                        isActive: isSelected,
-                        onTap: { selectedEntryChildID = child.id },
-                        font: FW.Font.caption(12),
-                        verticalPadding: 7,
-                        activeBorderColor: FW.Color.onboardingInk.opacity(0.58)
-                    )
-                }
-            }
-            .modifier(FWSelectionLayoutAnimation(selection: selectedEntryChild?.id))
-            .padding(.horizontal, 2)
-        }
-        .scrollIndicators(.hidden)
+        FWChildSelectionHostView(
+            children: childrenWithArtworkOnDisplayedDate,
+            selectedChildID: selectedEntryChild?.id,
+            usesChildColors: true,
+            orderedChildIDs: orderedChildIDs,
+            layout: .compact,
+            horizontalInset: 2,
+            onSelect: { id in selectedEntryChildID = id }
+        )
         .frame(height: 34)
         .accessibilityLabel("Children with artwork on this day")
     }
@@ -408,7 +405,8 @@ struct DailyMemoryView: View {
     private var artworkCarousel: some View {
         ArtworkCarouselHostView(
             images: carouselImages,
-            allowsAddingPhoto: isToday
+            allowsAddingPhoto: isToday,
+            focusedPhotoID: focusedPhotoID?.uuidString
         )
         .id(carouselIdentity)
         .frame(maxWidth: .infinity)
@@ -423,13 +421,14 @@ struct DailyMemoryView: View {
 
     private var carouselImages: [[String: String]] {
         let saved = dayArtworks.map { artwork in
-            ["id": artwork.id.uuidString, "uri": imageURL(for: artwork)]
+            ["id": artwork.id.uuidString, "uri": imageURL(for: artwork), "canManage": "true"]
         }
         let pending = selectedPendingImages.indices.compactMap { index -> [String: String]? in
             guard pendingCarouselFiles.indices.contains(index) else { return nil }
             return [
                 "id": "pending-\(index)",
                 "uri": pendingCarouselFiles[index].absoluteString,
+                "canManage": "false",
             ]
         }
         return saved + pending
@@ -513,6 +512,29 @@ struct DailyMemoryView: View {
                 switch type {
                 case "artworkCarousel:addPhoto":
                     onRequestPhoto(date)
+                case "artworkCarousel:replacePhoto":
+                    guard let idString = message["photoID"] as? String,
+                          let id = UUID(uuidString: idString),
+                          let artwork = dayArtworks.first(where: { $0.id == id }) else { return }
+                    focusedPhotoID = id
+                    onRequestReplace(artwork)
+                case "artworkCarousel:deletePhoto":
+                    guard let idString = message["photoID"] as? String,
+                          let id = UUID(uuidString: idString),
+                          let artwork = dayArtworks.first(where: { $0.id == id }),
+                          !deletingPhotoIDs.contains(id) else { return }
+                    deletingPhotoIDs.insert(id)
+                    let remaining = dayArtworks.filter { $0.id != id }
+                    let previousIndex = dayArtworks.firstIndex(where: { $0.id == id }) ?? 0
+                    focusedPhotoID = remaining.isEmpty
+                        ? nil
+                        : remaining[min(previousIndex, remaining.count - 1)].id
+                    Task {
+                        if !(await viewModel.deleteMemoryImage(artwork, context: modelContext)) {
+                            focusedPhotoID = id
+                        }
+                        deletingPhotoIDs.remove(id)
+                    }
                 case "artworkNote:focus":
                     guard message["sessionID"] as? String == sessionID else { return }
                     withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
@@ -586,6 +608,15 @@ struct DailyMemoryView: View {
                 pendingImages.removeFirst()
             }
             isPersisting = false
+        }
+    }
+
+    private func processReplacementIfNeeded() {
+        guard let request = replacementRequest else { return }
+        replacementRequest = nil
+        guard let artwork = allArtworks.first(where: { $0.id == request.artworkID }) else { return }
+        Task {
+            _ = await viewModel.replaceMemoryImage(request.photo, for: artwork, context: modelContext)
         }
     }
 

@@ -5,6 +5,7 @@ import UserNotifications
 
 struct MeView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AuthService.self) private var authService
     @Environment(\.requestReview) private var requestReview
     @Query private var profiles: [UserProfile]
@@ -21,6 +22,8 @@ struct MeView: View {
     @State private var showEditChild = false
     @State private var showDeleteChild = false
     @State private var showHelpMessage = false
+    @State private var themeBlurRadius: CGFloat = 0
+    @State private var themeChangeTask: Task<Void, Never>?
 
     private var orderedChildIDs: [UUID] { children.map(\.id) }
     private var reminderTime: Binding<Date> {
@@ -163,6 +166,7 @@ struct MeView: View {
             .padding(.bottom, 28)
         }
         .background(FWPaperBackground(topTint: FW.Color.lavender))
+        .blur(radius: themeBlurRadius)
         .scrollIndicators(.hidden)
         .toolbar(.hidden, for: .navigationBar)
         .preferredColorScheme(selectedColorScheme)
@@ -193,6 +197,10 @@ struct MeView: View {
         .onChange(of: reminderTimeInterval) { _, _ in
             guard notificationsEnabled else { return }
             Task { try? await scheduleReminder() }
+        }
+        .onDisappear {
+            themeChangeTask?.cancel()
+            themeBlurRadius = 0
         }
     }
 
@@ -281,12 +289,40 @@ struct MeView: View {
 
     private func themeMenuOption(_ title: String, asset: String, value: String) -> some View {
         Button {
-            fridgeTheme = value
+            changeTheme(to: value)
         } label: {
             HStack(spacing: 10) {
                 themeIcon(asset, selected: false)
                     .frame(width: 30, height: 30)
                 Text(title)
+            }
+        }
+    }
+
+    private func changeTheme(to value: String) {
+        guard fridgeTheme != value else { return }
+        themeChangeTask?.cancel()
+
+        guard !reduceMotion else {
+            fridgeTheme = value
+            themeBlurRadius = 0
+            return
+        }
+
+        themeChangeTask = Task { @MainActor in
+            withAnimation(.easeIn(duration: 0.14)) {
+                themeBlurRadius = 10
+            }
+
+            do {
+                try await Task.sleep(for: .milliseconds(280))
+            } catch {
+                return
+            }
+
+            fridgeTheme = value
+            withAnimation(.easeOut(duration: 0.20)) {
+                themeBlurRadius = 0
             }
         }
     }

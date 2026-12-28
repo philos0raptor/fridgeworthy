@@ -56,6 +56,30 @@ final class SupabaseService {
             .value
     }
 
+    /// A child may have been saved locally while its first cloud insert failed.
+    /// Confirm the signed-in account owns it before uploading an artwork row.
+    func ensureChildExists(id: UUID, name: String) async throws {
+        let profileID = try await client.auth.session.user.id
+        let existing: [ChildDTO] = try await client.from("children")
+            .select()
+            .eq("id", value: id.uuidString)
+            .execute()
+            .value
+        if !existing.isEmpty { return }
+
+        do {
+            _ = try await insertChild(id: id, name: name, profileID: profileID)
+        } catch {
+            // Another in-flight child insert may have won the race.
+            let raced: [ChildDTO] = try await client.from("children")
+                .select()
+                .eq("id", value: id.uuidString)
+                .execute()
+                .value
+            if raced.isEmpty { throw error }
+        }
+    }
+
     // MARK: - Artworks
 
     /// How long a minted artwork URL stays valid. Long enough to outlive any screen
@@ -67,9 +91,9 @@ final class SupabaseService {
     /// The path is `{profileID}/{childID}/{uuid}.{extension}`. That leading profile segment is
     /// what the storage policy checks (see `002_scope_artwork_storage.sql`), so uploading
     /// outside your own prefix is rejected by Postgres rather than trusted from the client.
-    func uploadArtwork(imageData: Data, childID: UUID, contentType: String = "image/png", fileExtension: String = "png") async throws -> String {
+    func uploadArtwork(imageData: Data, childID: UUID, contentType: String = "image/jpeg", fileExtension: String = "jpg") async throws -> String {
         let profileID = try await client.auth.session.user.id
-        let path = "\(profileID.uuidString)/\(childID.uuidString)/\(UUID().uuidString).\(fileExtension)"
+        let path = "\(profileID.uuidString.lowercased())/\(childID.uuidString.lowercased())/\(UUID().uuidString.lowercased()).\(fileExtension)"
 
         try await client.storage.from("artworks")
             .upload(path, data: imageData, options: .init(contentType: contentType))
@@ -136,6 +160,22 @@ final class SupabaseService {
             .execute()
     }
 
+    func updateArtworkImages(id: UUID, preparedPath: String, originalPath: String) async throws {
+        try await client.from("artworks")
+            .update([
+                "image_url": preparedPath,
+                "original_image_url": originalPath,
+                "description": "",
+            ])
+            .eq("id", value: id.uuidString)
+            .execute()
+    }
+
+    func removeArtworkFiles(paths: [String]) async throws {
+        guard !paths.isEmpty else { return }
+        _ = try await client.storage.from("artworks").remove(paths: paths)
+    }
+
     func describeArtwork(artworkID: UUID) async throws -> String {
         let response: DescribeArtworkResponse = try await client.functions.invoke(
             "describe-artwork",
@@ -170,10 +210,8 @@ final class SupabaseService {
 
     /// Asks the server to resolve an in-flight generation, returning the current status.
     ///
-    /// This invokes `check-wallpaper` rather than reading the table, because the row does
-    /// not settle on its own: `generate-wallpaper` submits to the fal queue and returns a
-    /// handle, and something authenticated has to ask fal whether the render finished and
-    /// copy the result into storage. Polling the table directly would spin until timeout.
+    /// The server runs image editing in the background. This function returns the
+    /// authenticated row status, which settles even if the app leaves the screen.
     func pollWallpaperStatus(jobID: UUID) async throws -> WallpaperStatusDTO {
         try await client.functions.invoke(
             "check-wallpaper",

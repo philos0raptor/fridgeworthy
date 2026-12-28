@@ -10,11 +10,20 @@ enum StyleTemplateSyncService {
     /// than let a styled-but-unusable picker look healthy.
     private(set) static var lastSyncError: String?
 
+    private enum SyncError: LocalizedError {
+        case noStylesReturned
+        var errorDescription: String? { "The server returned no styles. Sign in to refresh them." }
+    }
+
     static func sync(context: ModelContext) async {
         lastSyncError = nil
 
         do {
             let remoteDTOs = try await SupabaseService.shared.fetchStyleTemplates()
+
+            guard StyleSyncPolicy.isUsable(remoteCount: remoteDTOs.count) else {
+                throw SyncError.noStylesReturned
+            }
 
             let local = try context.fetch(FetchDescriptor<StyleTemplate>())
 
@@ -56,18 +65,23 @@ enum StyleTemplateSyncService {
             lastSyncError = error.localizedDescription
         }
 
-        seedDefaultsIfEmpty(context: context)
+        seedMissingDefaults(context: context, syncFailed: lastSyncError != nil)
     }
 
-    /// Inserts the built-in style templates if the local store has none.
-    /// Matches the six styles in supabase/migrations/001_initial_schema.sql so
+    /// Inserts any built-in style the local store lacks, so older installs gain new styles too.
+    /// Matches the active styles in supabase/migrations/008_wallpaper_style_choices.sql so
     /// the picker is usable in dev without a live Supabase backend.
-    private static func seedDefaultsIfEmpty(context: ModelContext) {
+    private static func seedMissingDefaults(context: ModelContext, syncFailed: Bool) {
         let descriptor = FetchDescriptor<StyleTemplate>()
         let existing = (try? context.fetch(descriptor)) ?? []
-        guard existing.isEmpty else { return }
+        let missing = StyleSyncPolicy.slugsToSeed(
+            local: existing.map(\.slug),
+            defaults: Self.defaults.map(\.slug),
+            syncFailed: syncFailed
+        )
+        guard !missing.isEmpty else { return }
 
-        for defaults in Self.defaults {
+        for defaults in Self.defaults where missing.contains(defaults.slug) {
             context.insert(StyleTemplate(
                 slug: defaults.slug,
                 name: defaults.name,
@@ -94,52 +108,36 @@ enum StyleTemplateSyncService {
 
     private static let defaults: [StyleDefaults] = [
         StyleDefaults(
+            slug: "original",
+            name: "Original",
+            description: "One composition from all the artwork, keeping the child's marks and colors",
+            promptTemplate: "Combine the artwork into one cohesive portrait composition without applying a new art style.",
+            tier: .free,
+            sortOrder: 0
+        ),
+        StyleDefaults(
             slug: "watercolor-garden",
-            name: "Watercolor Garden",
-            description: "Soft watercolor storybook style with gentle color bleeds on cold-press paper",
+            name: "Watercolor",
+            description: "Soft color washes around the child's original shapes and lines",
             promptTemplate: "A seamless phone wallpaper in soft watercolor storybook style, cold-press paper texture, gentle color bleeds. Blend the children's artwork motifs — {artwork_description} — in a whimsical garden scene with flowers, leaves, and soft sunlight. Use colors from this palette: {color_palette}. Pastel palette, no harsh edges. {aspect_ratio} {resolution}",
             tier: .free,
             sortOrder: 1
         ),
         StyleDefaults(
-            slug: "geometric-mosaic",
-            name: "Geometric Mosaic",
-            description: "Clean flat geometric shapes with bold primary and secondary colors",
-            promptTemplate: "A seamless phone wallpaper in geometric mosaic style, clean flat shapes, bold primary and secondary colors. Reinterpret the children's artwork — {artwork_description} — as abstracted geometric tiles arranged in a harmonious grid pattern. Crisp edges, solid fills, no gradients. {aspect_ratio} {resolution}",
+            slug: "pencil-sketch",
+            name: "Pencil Sketch",
+            description: "Graphite lines and gentle shading on warm paper",
+            promptTemplate: "A seamless phone wallpaper in detailed pencil sketch style on warm cream paper. Render the children's artwork subjects — {artwork_description} — as refined graphite pencil drawings with visible cross-hatching and soft shading. Scattered across the composition with generous white space. {aspect_ratio} {resolution}",
             tier: .free,
             sortOrder: 2
         ),
         StyleDefaults(
-            slug: "pencil-sketch",
-            name: "Pencil Sketch",
-            description: "Detailed graphite pencil drawings on warm cream paper with cross-hatching",
-            promptTemplate: "A seamless phone wallpaper in detailed pencil sketch style on warm cream paper. Render the children's artwork subjects — {artwork_description} — as refined graphite pencil drawings with visible cross-hatching and soft shading. Scattered across the composition with generous white space. {aspect_ratio} {resolution}",
+            slug: "muted-oil-paint",
+            name: "Muted Oil Paint",
+            description: "Soft brushwork in muted blues, dusty pinks, ochre, sage, and terracotta",
+            promptTemplate: "Combine the artwork into one cohesive portrait oil painting with expressive brushwork and a muted palette of blues, dusty pinks, ochre, sage, and terracotta.",
             tier: .free,
             sortOrder: 3
-        ),
-        StyleDefaults(
-            slug: "storybook-adventure",
-            name: "Storybook Adventure",
-            description: "Gouache storybook illustration with matte opaque paint and warm cozy palette",
-            promptTemplate: "A seamless phone wallpaper in gouache storybook illustration style, matte opaque paint, rounded friendly forms, warm cozy palette. Place the children's artwork characters — {artwork_description} — into an adventure scene as if illustrating a children's picture book. {child_name}'s magical world. {aspect_ratio} {resolution}",
-            tier: .pro,
-            sortOrder: 4
-        ),
-        StyleDefaults(
-            slug: "cut-paper-collage",
-            name: "Cut-Paper Collage",
-            description: "Layered paper textures with torn edges and drop shadows on kraft background",
-            promptTemplate: "A seamless phone wallpaper in cut-paper collage style, layered paper textures with visible torn edges and subtle drop shadows. Reinterpret the children's artwork — {artwork_description} — as paper cutout elements layered over kraft paper background. Handmade, tactile aesthetic. {aspect_ratio} {resolution}",
-            tier: .pro,
-            sortOrder: 5
-        ),
-        StyleDefaults(
-            slug: "pop-art-burst",
-            name: "Pop Art Burst",
-            description: "Bold pop art with halftone dots, thick outlines, and vibrant saturated colors",
-            promptTemplate: "A seamless phone wallpaper in pop art style. Transform the children's artwork — {artwork_description} — into bold, high-contrast panels with halftone dots, thick black outlines, and vibrant saturated primary colors. Comic-book energy, repeated motifs in different color treatments. {aspect_ratio} {resolution}",
-            tier: .pro,
-            sortOrder: 6
         ),
     ]
 }

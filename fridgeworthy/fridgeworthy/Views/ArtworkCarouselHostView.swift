@@ -5,12 +5,14 @@ import reactnativeartworkbrownfield
 struct ArtworkCarouselHostView: UIViewControllerRepresentable {
     let images: [[String: String]]
     let allowsAddingPhoto: Bool
+    let focusedPhotoID: String?
 
     func makeUIViewController(context: Context) -> UIViewController {
         let controller = ReactNativeViewController(
             initialProps: [
                 "images": images,
                 "allowsAddingPhoto": allowsAddingPhoto,
+                "focusedPhotoID": focusedPhotoID ?? "",
             ]
         )
         controller.loadViewIfNeeded()
