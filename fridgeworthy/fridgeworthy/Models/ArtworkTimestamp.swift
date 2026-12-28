@@ -1,6 +1,6 @@
 import Foundation
 
-enum ArtworkTimestamp {
+nonisolated enum ArtworkTimestamp {
     static func parse(_ value: String) -> Date? {
         let fractional = ISO8601DateFormatter()
         fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

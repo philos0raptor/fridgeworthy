@@ -19,6 +19,7 @@ struct MeView: View {
     @State private var showAddChild = false
     @State private var newChildName = ""
     @State private var childrenViewModel = ChildrenViewModel()
+    @Environment(RestoreViewModel.self) private var restoreViewModel
     @State private var childToEdit: Child?
     @State private var showEditChild = false
     @State private var showDeleteChild = false
@@ -68,6 +69,7 @@ struct MeView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .disabled(restoreViewModel.homeNotice(hasChildren: !children.isEmpty) == .checking)
                     }
                 }
 

@@ -1,6 +1,6 @@
 # Restore from the cloud: plan for review
 
-Status: **approved 2026-12-27, all three parts**. Part 1 is built. Covers working-list item 1.5, plus the
+Status: **approved 2026-12-27, all three parts**. Parts 1 and 2 are built. Covers working-list item 1.5, plus the
 parts of 1.7 it depends on.
 
 ## What a parent should get

@@ -28,9 +28,12 @@ makes it pleasant.
   builds, may still contain a location.
 - [ ] **1.5 Restore from the cloud.** `fetchChildren()` is never called, so a new phone or a
   reinstall shows an empty app. *(code)* Plan approved 2026-12-27:
-  `docs/superpowers/specs/2026-12-27-cloud-restore-design.md`. Part 1 of 3 (separate accounts, plus
-  item 1.7) is built; restoring itself is not.
+  `docs/superpowers/specs/2026-12-27-cloud-restore-design.md`. Parts 1 and 2
+  (separate accounts, item 1.7, and restoring kids, drawings, dates and notes) are built and tested
+  against a local stand-in server, not yet the live project. Part 3, past wallpapers, is not built.
 - [ ] **1.6 One note per child.** Notes are shared by day: Kaia's art showed Emma's note. *(seen)*
+  Since 2026-12-27, looking at a day no longer copies one child's note over another's. Editing the
+  note still does.
 - [ ] **1.7 Sync child edits and deletes.** Built 2026-12-27 and tested against a local stand-in
   server. **Apply migration 010 before shipping it:** until then the live project refuses to delete a
   child who has wallpapers, or to save a chosen colour. The app keeps the child and retries colours.

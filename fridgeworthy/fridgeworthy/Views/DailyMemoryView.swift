@@ -22,6 +22,10 @@ struct DailyMemoryView: View {
     @State private var carouselListenerID: String?
     @State private var selectedEntryChildID: UUID?
     @State private var note = ""
+    /// The note as it was opened. Only an edit is written back, so looking at a day never
+    /// copies one child's note over another's.
+    @State private var loadedNote = ""
+    @State private var noteWasEdited = false
     @State private var isEditingNote = false
     @State private var isPersisting = false
     @State private var deletingPhotoIDs: Set<UUID> = []
@@ -191,15 +195,7 @@ struct DailyMemoryView: View {
             onNoteFocusChanged(false)
             removeCarouselListener()
             removePendingCarouselFiles()
-            let currentArtworks = artworksForDisplayedDate
-            let currentNote = note
-            Task {
-                await viewModel.updateMemoryNote(
-                    currentNote,
-                    for: currentArtworks,
-                    context: modelContext
-                )
-            }
+            commitCurrentNote()
         }
         .alert("Upload issue", isPresented: uploadIssueBinding) {
             Button("OK", role: .cancel) { viewModel.uploadError = nil }
@@ -567,9 +563,13 @@ struct DailyMemoryView: View {
 
     private func refreshNote() {
         note = artworksForDisplayedDate.first?.title ?? ""
+        loadedNote = note
+        noteWasEdited = false
     }
 
     private func commitCurrentNote() {
+        guard noteWasEdited || note != loadedNote else { return }
+        noteWasEdited = true
         let currentArtworks = artworksForDisplayedDate
         let currentNote = note
         Task {

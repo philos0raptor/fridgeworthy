@@ -157,7 +157,7 @@ def check_month_overview() -> None:
     require("showMonthPicker" in home and "FWMonthPicker" in home, "month heading must open the picker")
     require("Dictionary(grouping:" in home and "createdAt" in home, "artwork must group by creation day")
     require("FWEntryDots" in home, "completed days must render child-colored dots")
-    require("childIDsWithEntries" in home and "Set((artworksByDay[key] ?? []).compactMap" in home, "calendar dots must represent each child once per entry day")
+    require("childIDsWithEntries" in home and "Set(artworks.compactMap" in home, "calendar dots must represent each child once per entry day")
     require("children.map(\\.id)" in home and "orderedChildIDs:" in home, "calendar child colors must follow the family palette order")
     require("artworkCount: artworkCount" in home, "calendar accessibility must continue announcing photo count, not dot count")
     require("ScrollView(.vertical" in home, "six-week months must remain reachable on compact screens")
@@ -206,7 +206,7 @@ def check_navigation() -> None:
 def check_daily_memory_persistence() -> None:
     capture = source("ViewModels/CaptureViewModel.swift")
     service = source("Services/SupabaseService.swift")
-    gallery = source("ViewModels/GalleryViewModel.swift")
+    restore = source("ViewModels/RestoreViewModel.swift")
 
     require("saveMemoryImage" in capture, "daily memories need a local-first image save path")
     require("updateMemoryNote" in capture, "daily memories need one shared editable note")
@@ -218,9 +218,10 @@ def check_daily_memory_persistence() -> None:
     require("let title: String?" in service, "remote artwork DTOs must decode the shared note")
     require("let createdAt: String" in service, "remote artwork DTOs must decode their creation day")
     require("case createdAt = \"created_at\"" in service, "remote artwork DTOs must map created_at")
-    require("local.title = dto.title" in gallery, "remote sync must restore note edits")
-    require("guard let createdAt = dto.parsedCreatedAt" in gallery, "remote records must have a valid calendar day")
-    require("createdAt: createdAt" in gallery, "new remote records must retain their calendar day")
+    require("title: row.title" in restore, "restored drawings must bring their notes back")
+    require("existing.title" not in restore, "restoring must never overwrite a note already on the phone")
+    require("guard let createdAt = row.parsedCreatedAt" in restore, "remote records must have a valid calendar day")
+    require("createdAt: createdAt" in restore, "new remote records must retain their calendar day")
 
 
 def check_daily_memory_view() -> None:

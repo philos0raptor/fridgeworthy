@@ -6,6 +6,7 @@ struct RootView: View {
     @Environment(RevenueCatService.self) private var revenueCatService
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var restoreViewModel = RestoreViewModel()
     @State private var hasRestoredSession = false
     @State private var restoredAuthenticatedSession = false
     @State private var showsEntryOverlay = true
@@ -36,6 +37,7 @@ struct RootView: View {
                     .modelContainer(AccountStores.container(for: storeOwner))
                     // A new identity per account, so no screen keeps the previous one's children.
                     .id(storeOwner)
+                    .environment(restoreViewModel)
                     .allowsHitTesting(!showsEntryOverlay || debugSkipAuth)
                     .accessibilityHidden(showsEntryOverlay && !debugSkipAuth)
             }
@@ -99,6 +101,7 @@ struct RootView: View {
             if previous != nil { CaptureViewModel.cancelUploads() }
         }
         .task(id: storeOwner) {
+            restoreViewModel.open(storeOwner)
             guard case .account(let accountID) = storeOwner else { return }
             ChildrenViewModel.saveWaiting(
                 accountID: accountID,

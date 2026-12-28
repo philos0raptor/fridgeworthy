@@ -8,6 +8,7 @@ struct HomeView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(AuthService.self) private var authService
+    @Environment(RestoreViewModel.self) private var restoreViewModel
     @Query(sort: \Child.createdAt) private var children: [Child]
     @Query private var profiles: [UserProfile]
 
@@ -22,6 +23,9 @@ struct HomeView: View {
 
     private var userProfile: UserProfile? { profiles.first }
     private var orderedChildIDs: [UUID] { children.map(\.id) }
+
+    /// Waits for the check, so nobody adds a second copy of a child who is about to return.
+    private var canAddChild: Bool { !(children.isEmpty && restoreViewModel.isChecking) }
 
     private var displayedArtworks: [Artwork] {
         if let selectedChild {
@@ -57,7 +61,9 @@ struct HomeView: View {
                             .padding(.horizontal, 24)
                             .padding(.top, 24)
 
-                        if children.isEmpty {
+                        RestoreNoticeView(hasChildren: !children.isEmpty)
+
+                        if children.isEmpty, restoreViewModel.homeNotice(hasChildren: false) == nil {
                             firstChildPrompt
                                 .padding(.top, 18)
                         }
@@ -153,7 +159,7 @@ struct HomeView: View {
             children: children,
             selectedChildID: selectedChild?.id,
             includesAll: true,
-            includesAddChild: true,
+            includesAddChild: canAddChild,
             usesChildColors: true,
             orderedChildIDs: orderedChildIDs,
             horizontalInset: 28,
@@ -164,7 +170,9 @@ struct HomeView: View {
     }
 
     private var calendarGrid: some View {
-        VStack(spacing: 20) {
+        // Grouped once here: doing it per day made every redraw slow with hundreds of drawings.
+        let artworksByDay = artworksByDay
+        return VStack(spacing: 20) {
             LazyVGrid(columns: columns, spacing: 0) {
                 ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
                     Text(symbol)
@@ -177,7 +185,10 @@ struct HomeView: View {
             LazyVGrid(columns: columns, spacing: calendarRowSpacing) {
                 ForEach(Array(monthDays.enumerated()), id: \.offset) { _, day in
                     if let day {
-                        dayCell(day)
+                        dayCell(
+                            day,
+                            artworks: artworksByDay[MonthCalendar.dayKey(for: day.date, calendar: calendar)] ?? []
+                        )
                     } else {
                         Color.clear.frame(height: 44)
                     }
@@ -189,10 +200,9 @@ struct HomeView: View {
         .animation(.easeInOut(duration: 0.24), value: visibleMonth)
     }
 
-    private func dayCell(_ day: MonthDay) -> some View {
-        let colors = markerColors(for: day.date)
-        let key = MonthCalendar.dayKey(for: day.date, calendar: calendar)
-        let artworkCount = (artworksByDay[key] ?? []).count
+    private func dayCell(_ day: MonthDay, artworks: [Artwork]) -> some View {
+        let colors = markerColors(for: artworks)
+        let artworkCount = artworks.count
         return Button {
             onSelectDate?(day.date, selectedChild)
         } label: {
@@ -266,9 +276,8 @@ struct HomeView: View {
             }
     }
 
-    private func markerColors(for date: Date) -> [Color] {
-        let key = MonthCalendar.dayKey(for: date, calendar: calendar)
-        let childIDsWithEntries = Set((artworksByDay[key] ?? []).compactMap { $0.child?.id })
+    private func markerColors(for artworks: [Artwork]) -> [Color] {
+        let childIDsWithEntries = Set(artworks.compactMap { $0.child?.id })
         let orderedChildIDs = children.map(\.id)
         return children.compactMap { child in
             guard childIDsWithEntries.contains(child.id) else { return nil }

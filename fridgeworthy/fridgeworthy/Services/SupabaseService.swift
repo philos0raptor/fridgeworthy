@@ -43,6 +43,36 @@ final class SupabaseService {
             .value
     }
 
+    /// Every child and drawing the account has saved.
+    ///
+    /// The server answers a signed-out request with an empty list, not an error. So this only
+    /// succeeds if one valid session covered every request; otherwise a lapsed session would
+    /// look like a family with no art.
+    func fetchFamily(accountID: UUID) async throws -> CloudFamily {
+        for _ in 0..<2 {
+            let session = try await client.auth.session
+            guard session.user.id == accountID else { throw FamilyFetchError() }
+            let children: [ChildDTO] = try await fetchAll("children", id: \.id)
+            let artworks: [ArtworkDTO] = try await fetchAll("artworks", id: \.id)
+            if try await client.auth.session.accessToken == session.accessToken {
+                return CloudFamily(
+                    children: children.filter { $0.profileID == accountID },
+                    artworks: artworks
+                )
+            }
+        }
+        throw FamilyFetchError()
+    }
+
+    private func fetchAll<Row: Decodable & Sendable>(_ table: String, id: (Row) -> UUID) async throws -> [Row] {
+        try await RestorePolicy.allPages(id: id) { last in
+            try Task.checkCancellation()
+            var query = client.from(table).select()
+            if let last { query = query.gt("id", value: last.uuidString) }
+            return try await query.order("id").limit(1000).execute().value
+        }
+    }
+
     func insertChild(id: UUID, name: String, profileID: UUID) async throws -> ChildDTO {
         try await client.from("children")
             .insert([
@@ -160,6 +190,10 @@ final class SupabaseService {
         return url.absoluteString
     }
 
+    func downloadArtwork(path: String) async throws -> Data {
+        try await client.storage.from("artworks").download(path: path)
+    }
+
     func insertArtwork(
         id: UUID,
         childID: UUID,
@@ -270,6 +304,12 @@ final class SupabaseService {
 }
 
 private struct FileRemovalError: Error {}
+private struct FamilyFetchError: Error {}
+
+nonisolated struct CloudFamily: Sendable {
+    let children: [ChildDTO]
+    let artworks: [ArtworkDTO]
+}
 
 // MARK: - DTOs
 
@@ -310,22 +350,25 @@ struct StyleTemplateDTO: Codable, Identifiable, Sendable {
     }
 }
 
-struct ChildDTO: Codable, Identifiable, Sendable {
+nonisolated struct ChildDTO: Codable, Identifiable, Sendable {
     let id: UUID
     let profileID: UUID
     let name: String
     let avatarEmoji: String
+    /// Absent until migration 010 is applied.
+    let colorIndex: Int?
     let createdAt: String
 
     enum CodingKeys: String, CodingKey {
         case id, name
         case profileID = "profile_id"
         case avatarEmoji = "avatar_emoji"
+        case colorIndex = "color_index"
         case createdAt = "created_at"
     }
 }
 
-struct ArtworkDTO: Codable, Identifiable, Sendable {
+nonisolated struct ArtworkDTO: Codable, Identifiable, Sendable {
     let id: UUID
     let childID: UUID
     /// Storage object path, not a URL — `image_url` keeps its column name for
