@@ -21,7 +21,9 @@ struct HandUpArtView: View {
     @State private var showStylePicker = false
     @State private var selectedStyle: StyleTemplate?
     @State private var showStyledWallpaper = false
-    @State private var galleryViewModel = GalleryViewModel()
+    @State private var showPastWallpapers = false
+    @Environment(AuthService.self) private var authService
+    @Environment(RestoreViewModel.self) private var restoreViewModel
 
     private var selectedChild: Child? {
         children.first { $0.id == selectedChildID } ?? children.first
@@ -55,6 +57,16 @@ struct HandUpArtView: View {
                 if !artworks.isEmpty {
                     wallpaperSection
                 }
+                // Preview mode has no account to read them from.
+                if selectedChild != nil, authService.currentUserID != nil {
+                    choiceCard(
+                        icon: "clock.arrow.circlepath",
+                        title: "Past wallpapers",
+                        detail: "Open, save or share ones you’ve already made."
+                    ) {
+                        showPastWallpapers = true
+                    }
+                }
             }
             .padding(.horizontal, 24)
             .padding(.top, 24)
@@ -62,9 +74,7 @@ struct HandUpArtView: View {
         }
         .background(FWPaperBackground())
         .refreshable {
-            if let selectedChild {
-                await galleryViewModel.syncWithRemote(child: selectedChild, context: modelContext)
-            }
+            await restoreViewModel.refresh()
         }
         .navigationTitle("Hand up art")
         .navigationBarTitleDisplayMode(.inline)
@@ -83,6 +93,11 @@ struct HandUpArtView: View {
                 }
             }
         }
+        .navigationDestination(isPresented: $showPastWallpapers) {
+            if let child = selectedChild {
+                PastWallpapersView(childID: child.id, childName: child.name)
+            }
+        }
         .navigationDestination(isPresented: $showStyledWallpaper) {
             if let child = selectedChild, let selectedStyle {
                 WallpaperView(child: child, style: selectedStyle, period: period)
@@ -99,10 +114,8 @@ struct HandUpArtView: View {
         .onChange(of: selectedChildID) { _, _ in resetPreview() }
         .onChange(of: periodKind) { _, _ in resetPreview() }
         .onChange(of: anchorDate) { _, _ in resetPreview() }
-        .task(id: selectedChild?.id) {
-            if let selectedChild {
-                await galleryViewModel.syncWithRemote(child: selectedChild, context: modelContext)
-            }
+        .task {
+            await restoreViewModel.refresh()
         }
     }
 
@@ -189,27 +202,23 @@ struct HandUpArtView: View {
                     .foregroundStyle(FW.Color.ink3)
             }
 
-            if galleryViewModel.isLoading {
+            if restoreViewModel.isChecking || restoreViewModel.isDownloading {
                 ProgressView("Refreshing artwork…")
                     .font(FW.Font.caption(13))
             }
 
-            if let syncError = galleryViewModel.errorMessage {
+            if restoreViewModel.checkFailed {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "exclamationmark.triangle")
                         .foregroundStyle(FW.Color.primary)
                     VStack(alignment: .leading, spacing: 5) {
                         Text("Couldn't refresh this collection")
                             .font(FW.Font.caption(14, weight: .semibold))
-                        Text(syncError)
+                        Text("Drawings already on this phone are still here. Check your connection.")
                             .font(FW.Font.caption(13))
                             .foregroundStyle(FW.Color.ink3)
                         Button("Try again") {
-                            if let selectedChild {
-                                Task {
-                                    await galleryViewModel.syncWithRemote(child: selectedChild, context: modelContext)
-                                }
-                            }
+                            restoreViewModel.start()
                         }
                         .font(FW.Font.caption(13, weight: .semibold))
                     }

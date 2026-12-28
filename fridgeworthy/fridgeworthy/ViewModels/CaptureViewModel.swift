@@ -108,6 +108,18 @@ final class CaptureViewModel {
         return true
     }
 
+    /// Stops every upload. The photos stay on the phone and retry later.
+    static func cancelUploads() {
+        for task in memoryUploadTasks.values { task.cancel() }
+    }
+
+    /// Stops these uploads and waits until none can still write to the cloud.
+    static func stopUploads(for artworkIDs: [UUID]) async {
+        let tasks = artworkIDs.compactMap { memoryUploadTasks[$0] }
+        for task in tasks { task.cancel() }
+        for task in tasks { await task.value }
+    }
+
     /// Uploads every waiting photo and returns how many still have no cloud copy.
     func uploadPendingMemoryImages(_ artworks: [Artwork], context: ModelContext) async -> Int {
         retryUnuploadedMemoryImages(artworks, context: context)

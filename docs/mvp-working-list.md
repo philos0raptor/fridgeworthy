@@ -26,14 +26,20 @@ makes it pleasant.
   photos are retried.
 - [ ] **1.4b Clean up older photos.** Originals already in the cloud, or saved on phones by earlier
   builds, may still contain a location.
-- [ ] **1.5 Restore from the cloud.** `fetchChildren()` is never called, so a new phone or a
-  reinstall shows an empty app. *(code)*
+- [x] **1.5 Restore from the cloud.** A new phone or a reinstall used to show an empty app. Plan approved 2026-12-27:
+  `docs/superpowers/specs/2026-12-27-cloud-restore-design.md`. All three parts
+  (separate accounts and item 1.7; restoring kids, drawings, dates and notes; past wallpapers) are
+  built. Checked against the live project on 2026-12-27: on a wiped simulator, every kid, drawing,
+  date and past wallpaper came back. That account had no parent notes, so restoring notes is only
+  tested against a local stand-in server. Migration 010 went live the same day.
 - [ ] **1.6 One note per child.** Notes are shared by day: Kaia's art showed Emma's note. *(seen)*
-- [ ] **1.7 Sync child edits and deletes.** Both are local only; the child's server rows and
-  images remain. See also issue 28. *(code)*
-- [ ] **1.8 Get the live wallpaper version onto `main`.** Merged into `feature/settings-theme` on
-  2026-12-26. `main` still has the older text-only fal version, so do not deploy functions from
-  `main` until this branch lands there.
+  Since 2026-12-27, looking at a day no longer copies one child's note over another's. Editing the
+  note still does.
+- [ ] **1.7 Sync child edits and deletes.** Built 2026-12-27 and tested against a local stand-in
+  server. Migration 010, which it needs, went live on 2026-12-27.
+- [x] **1.7b Keep accounts apart on one phone.** Built 2026-12-27. Each account has its own local
+  store. The older shared store goes to the first account that signs in.
+- [x] **1.8 Get the live wallpaper version onto `main`.** Merged 2026-12-27.
 - [x] **1.9 Fix the style picker on existing installs.** An empty server list now counts as a failed
   sync, and missing styles are added.
 - [x] **1.9b Sign in and run one real generation.** Done 2026-12-26 with a new email test account:

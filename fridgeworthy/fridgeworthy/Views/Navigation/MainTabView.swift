@@ -27,6 +27,7 @@ struct MainTabView: View {
     @State private var photoTargetDate = Date()
     @State private var photoTargetChild: Child?
     @State private var isMemoryNoteFocused = false
+    @Environment(RestoreViewModel.self) private var restoreViewModel
     @Query(sort: \Child.createdAt) private var children: [Child]
 
     private var cameraAvailable: Bool {
@@ -174,6 +175,8 @@ struct MainTabView: View {
         artworkToReplace = nil
         guard !children.isEmpty else {
             selectedTab = .home
+            // Home shows that saved art is being looked for.
+            guard restoreViewModel.homeNotice(hasChildren: false) != .checking else { return }
             captureRequiresChild = true
             return
         }
@@ -189,6 +192,8 @@ struct MainTabView: View {
         artworkToReplace = nil
         guard !children.isEmpty else {
             selectedTab = .home
+            // Home shows that saved art is being looked for.
+            guard restoreViewModel.homeNotice(hasChildren: false) != .checking else { return }
             captureRequiresChild = true
             return
         }
@@ -201,6 +206,8 @@ struct MainTabView: View {
         artworkToReplace = nil
         guard !children.isEmpty else {
             selectedTab = .home
+            // Home shows that saved art is being looked for.
+            guard restoreViewModel.homeNotice(hasChildren: false) != .checking else { return }
             captureRequiresChild = true
             return
         }

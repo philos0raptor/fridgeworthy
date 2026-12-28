@@ -43,6 +43,36 @@ final class SupabaseService {
             .value
     }
 
+    /// Every child and drawing the account has saved.
+    ///
+    /// The server answers a signed-out request with an empty list, not an error. So this only
+    /// succeeds if one valid session covered every request; otherwise a lapsed session would
+    /// look like a family with no art.
+    func fetchFamily(accountID: UUID) async throws -> CloudFamily {
+        for _ in 0..<2 {
+            let session = try await client.auth.session
+            guard session.user.id == accountID else { throw FamilyFetchError() }
+            let children: [ChildDTO] = try await fetchAll("children", id: \.id)
+            let artworks: [ArtworkDTO] = try await fetchAll("artworks", id: \.id)
+            if try await client.auth.session.accessToken == session.accessToken {
+                return CloudFamily(
+                    children: children.filter { $0.profileID == accountID },
+                    artworks: artworks
+                )
+            }
+        }
+        throw FamilyFetchError()
+    }
+
+    private func fetchAll<Row: Decodable & Sendable>(_ table: String, id: (Row) -> UUID) async throws -> [Row] {
+        try await RestorePolicy.allPages(id: id) { last in
+            try Task.checkCancellation()
+            var query = client.from(table).select()
+            if let last { query = query.gt("id", value: last.uuidString) }
+            return try await query.order("id").limit(1000).execute().value
+        }
+    }
+
     func insertChild(id: UUID, name: String, profileID: UUID) async throws -> ChildDTO {
         try await client.from("children")
             .insert([
@@ -54,6 +84,55 @@ final class SupabaseService {
             .single()
             .execute()
             .value
+    }
+
+    /// Creates the child or updates its name and colour.
+    func saveChild(id: UUID, profileID: UUID, name: String, colorIndex: Int?, createdAt: Date) async throws {
+        let row = ChildRow(
+            id: id,
+            profileID: profileID,
+            name: name,
+            colorIndex: colorIndex,
+            createdAt: ISO8601DateFormatter().string(from: createdAt)
+        )
+        try await client.from("children")
+            .upsert(row, returning: .minimal)
+            .execute()
+    }
+
+    /// Deletes a child with all their drawings and wallpapers. Throws if the child is still
+    /// there; returns false if the child is gone but some drawing files are not.
+    func deleteChild(id: UUID) async throws -> Bool {
+        // Without a session the delete below would match nothing and still look successful.
+        let profileID = try await client.auth.session.user.id
+
+        // Access to wallpaper files is checked through the child's row, so they go first.
+        try await removeFolder(id.uuidString.lowercased(), bucket: "wallpapers")
+        try await client.from("children")
+            .delete()
+            .eq("id", value: id.uuidString)
+            .execute()
+
+        // Older versions stored artwork under uppercase folder names.
+        let folder = "\(profileID.uuidString)/\(id.uuidString)"
+        do {
+            try await removeFolder(folder.lowercased(), bucket: "artworks")
+            try await removeFolder(folder, bucket: "artworks")
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func removeFolder(_ folder: String, bucket: String) async throws {
+        let files = client.storage.from(bucket)
+        while true {
+            let found = try await files.list(path: folder, options: SearchOptions(limit: 100))
+            guard !found.isEmpty else { return }
+            let removed = try await files.remove(paths: found.map { "\(folder)/\($0.name)" })
+            // Storage skips files it won't let us delete instead of reporting an error.
+            guard !removed.isEmpty else { throw FileRemovalError() }
+        }
     }
 
     /// A child may have been saved locally while its first cloud insert failed.
@@ -109,6 +188,10 @@ final class SupabaseService {
         let url = try await client.storage.from("artworks")
             .createSignedURL(path: path, expiresIn: Self.artworkURLLifetime)
         return url.absoluteString
+    }
+
+    func downloadArtwork(path: String) async throws -> Data {
+        try await client.storage.from("artworks").download(path: path)
     }
 
     func insertArtwork(
@@ -208,6 +291,29 @@ final class SupabaseService {
         return response.wallpaperID
     }
 
+    /// The child's finished wallpapers, newest first.
+    func fetchPastWallpapers(childID: UUID) async throws -> [PastWallpaper] {
+        // Without a session the server answers with an empty list, which would look like
+        // every wallpaper is gone.
+        _ = try await client.auth.session
+        let rows: [PastWallpaperDTO] = try await client.from("wallpapers")
+            .select("id, created_at, period_start, period_end, style_templates(name)")
+            .eq("child_id", value: childID.uuidString)
+            .eq("status", value: "complete")
+            .order("created_at", ascending: false)
+            .execute()
+            .value
+        return rows.map { row in
+            PastWallpaper(
+                id: row.id,
+                styleName: row.style?.name ?? "Wallpaper",
+                createdAt: ArtworkTimestamp.parse(row.createdAt) ?? .distantPast,
+                periodStart: row.periodStart.flatMap(ArtworkTimestamp.parse),
+                periodEnd: row.periodEnd.flatMap(ArtworkTimestamp.parse)
+            )
+        }
+    }
+
     /// Asks the server to resolve an in-flight generation, returning the current status.
     ///
     /// The server runs image editing in the background. This function returns the
@@ -220,7 +326,31 @@ final class SupabaseService {
     }
 }
 
+private struct FileRemovalError: Error {}
+private struct FamilyFetchError: Error {}
+
+nonisolated struct CloudFamily: Sendable {
+    let children: [ChildDTO]
+    let artworks: [ArtworkDTO]
+}
+
 // MARK: - DTOs
+
+/// A missing colour is left out of the request, so it never clears one saved earlier.
+nonisolated struct ChildRow: Encodable, Sendable {
+    let id: UUID
+    let profileID: UUID
+    let name: String
+    let colorIndex: Int?
+    let createdAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, name
+        case profileID = "profile_id"
+        case colorIndex = "color_index"
+        case createdAt = "created_at"
+    }
+}
 
 struct StyleTemplateDTO: Codable, Identifiable, Sendable {
     let id: UUID
@@ -243,22 +373,25 @@ struct StyleTemplateDTO: Codable, Identifiable, Sendable {
     }
 }
 
-struct ChildDTO: Codable, Identifiable, Sendable {
+nonisolated struct ChildDTO: Codable, Identifiable, Sendable {
     let id: UUID
     let profileID: UUID
     let name: String
     let avatarEmoji: String
+    /// Absent until migration 010 is applied.
+    let colorIndex: Int?
     let createdAt: String
 
     enum CodingKeys: String, CodingKey {
         case id, name
         case profileID = "profile_id"
         case avatarEmoji = "avatar_emoji"
+        case colorIndex = "color_index"
         case createdAt = "created_at"
     }
 }
 
-struct ArtworkDTO: Codable, Identifiable, Sendable {
+nonisolated struct ArtworkDTO: Codable, Identifiable, Sendable {
     let id: UUID
     let childID: UUID
     /// Storage object path, not a URL — `image_url` keeps its column name for
@@ -279,6 +412,24 @@ struct ArtworkDTO: Codable, Identifiable, Sendable {
         case storagePath = "image_url"
         case originalStoragePath = "original_image_url"
         case createdAt = "created_at"
+    }
+}
+
+nonisolated struct PastWallpaperDTO: Decodable, Sendable {
+    struct Style: Decodable, Sendable { let name: String }
+
+    let id: UUID
+    let createdAt: String
+    let periodStart: String?
+    let periodEnd: String?
+    let style: Style?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case createdAt = "created_at"
+        case periodStart = "period_start"
+        case periodEnd = "period_end"
+        case style = "style_templates"
     }
 }
 

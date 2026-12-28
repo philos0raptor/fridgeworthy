@@ -29,9 +29,6 @@ struct GalleryView: View {
                 }
             }
         }
-        .refreshable {
-            await viewModel.syncWithRemote(child: child, context: modelContext)
-        }
         .onAppear {
             viewModel.loadArtworks(for: child)
         }

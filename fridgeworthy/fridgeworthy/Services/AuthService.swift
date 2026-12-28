@@ -13,6 +13,12 @@ final class AuthService {
     private var isPrototypeSession = false
     #endif
 
+    /// Whose local data to open, or nil while signed out.
+    var storeOwner: LocalStoreOwner? {
+        guard isAuthenticated else { return nil }
+        return currentUserID.map(LocalStoreOwner.account) ?? .preview
+    }
+
     private var supabase: SupabaseClient { SupabaseService.shared.client }
 
     #if DEBUG
@@ -99,6 +105,12 @@ final class AuthService {
             currentUserID = session.user.id
             isAuthenticated = true
         } catch {
+            // Offline with an expired token: the sign-in is still good, so open the phone's copy.
+            if error is URLError, let saved = supabase.auth.currentSession {
+                currentUserID = saved.user.id
+                isAuthenticated = true
+                return
+            }
             isAuthenticated = false
             currentUserID = nil
         }
