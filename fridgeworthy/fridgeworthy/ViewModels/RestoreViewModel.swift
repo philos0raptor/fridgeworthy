@@ -226,6 +226,8 @@ final class RestoreViewModel {
                 return .failed
             }
             artwork.localImagePath = filename
+            // The phone's own replacement, if there was one, is gone.
+            artwork.needsImageSave = false
             try context.save()
             return .saved
         } catch {

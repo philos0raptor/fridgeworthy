@@ -18,6 +18,11 @@ final class Artwork {
     var colorPalette: [String]
     var backgroundRemoved: Bool
     var createdAt: Date
+    /// The note was edited here and the cloud may not have it yet.
+    var needsNoteSave: Bool = false
+    /// The photo was replaced here and the cloud may still have the previous one.
+    var needsImageSave: Bool = false
+    var needsUpload: Bool { storagePath == nil || needsImageSave }
 
     var child: Child?
 
