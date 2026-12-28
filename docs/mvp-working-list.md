@@ -36,6 +36,10 @@ makes it pleasant.
   has their own note for each day, and note edits that fail to send are retried at the next launch.
   Plan: `docs/superpowers/specs/2026-12-28-note-per-child-design.md`. Notes already copied between
   children stay as they are.
+- [x] **1.6b Retry replaced photos.** Fixed 2026-12-28, tested against a local stand-in server. A
+  replacement that failed to upload was never retried, so the cloud kept the old photo. It is now
+  retried at launch, when its day is opened and before a wallpaper is made. Replacements that failed
+  in earlier builds can't be detected; replacing the photo again fixes them.
 - [ ] **1.7 Sync child edits and deletes.** Built 2026-12-27 and tested against a local stand-in
   server. Migration 010, which it needs, went live on 2026-12-27.
 - [x] **1.7b Keep accounts apart on one phone.** Built 2026-12-27. Each account has its own local
@@ -47,7 +51,8 @@ makes it pleasant.
   upload, description, Watercolor wallpaper (29 seconds, 1024x2208) and Save to Photos all worked.
 - [x] **1.9c Use every selected artwork.** Fixed 2026-12-26. The app uploads waiting drawings before
   generating and stops with a message if any can't upload. Collections over 16 say "Using 16 of N".
-  Tested live with an interrupted upload; the "can't upload" message has not been seen on screen.
+  Tested live with an interrupted upload, and the "can't upload" message against a local stand-in
+  server.
 - [x] **1.9d Make a fresh wallpaper when the art changes.** Fixed 2026-12-26, `generate-wallpaper`
   version 9. Added, removed or replaced drawings give a new wallpaper; unchanged ones reuse the old
   one at no cost. Tested live for added and unchanged art; removed and replaced art have only unit

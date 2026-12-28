@@ -106,6 +106,7 @@ struct RootView: View {
             let context = AccountStores.container(for: .account(accountID)).mainContext
             ChildrenViewModel.saveWaiting(accountID: accountID, context: context)
             CaptureViewModel.sendWaitingNotes(context: context)
+            CaptureViewModel.sendWaitingReplacements(context: context)
         }
         .onAppear {
             if debugSkipAuth {

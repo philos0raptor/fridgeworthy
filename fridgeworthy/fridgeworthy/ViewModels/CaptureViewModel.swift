@@ -122,19 +122,19 @@ final class CaptureViewModel {
         for task in tasks { await task.value }
     }
 
-    /// Uploads every waiting photo and returns how many still have no cloud copy.
+    /// Uploads every waiting photo and returns how many the cloud still does not have.
     func uploadPendingMemoryImages(_ artworks: [Artwork], context: ModelContext) async -> Int {
         retryUnuploadedMemoryImages(artworks, context: context)
         // Includes replacements still in flight, so generation never uses the old photo.
         for artwork in artworks {
             await Self.memoryUploadTasks[artwork.id]?.value
         }
-        return artworks.filter { $0.storagePath == nil }.count
+        return artworks.filter(\.needsUpload).count
     }
 
-    /// Resume a local keepsake whose cloud row was rejected or interrupted.
+    /// Resume a photo, new or replaced, whose upload was rejected or interrupted.
     func retryUnuploadedMemoryImages(_ artworks: [Artwork], context: ModelContext) {
-        for artwork in artworks where artwork.storagePath == nil {
+        for artwork in artworks where artwork.needsUpload {
             guard Self.memoryUploadTasks[artwork.id] == nil,
                   let child = artwork.child else { continue }
             // Artwork from before originals were kept has only its prepared copy.
@@ -150,20 +150,58 @@ final class CaptureViewModel {
                   let preparedData = Self.uploadablePreparedData(preparedImage, at: preparedURL) else { continue }
             let sourceType = Self.sourceFormat(for: originalData)
 
-            let uploadTask = Task {
-                defer { Self.memoryUploadTasks[artwork.id] = nil }
-                do {
-                    try await supabaseService.ensureChildExists(id: child.id, name: child.name)
-                    let originalPath = try await supabaseService.uploadArtwork(
-                        imageData: originalData,
-                        childID: child.id,
-                        contentType: sourceType.mime,
-                        fileExtension: sourceType.extension
+            startUpload(
+                of: artwork, for: child, originalData: originalData, sourceType: sourceType,
+                preparedData: preparedData, context: context
+            )
+        }
+    }
+
+    /// Sends photos replaced before the app last closed that the cloud does not have yet.
+    static func sendWaitingReplacements(context: ModelContext) {
+        let waiting = FetchDescriptor<Artwork>(predicate: #Predicate { $0.needsImageSave })
+        CaptureViewModel().retryUnuploadedMemoryImages((try? context.fetch(waiting)) ?? [], context: context)
+    }
+
+    /// Uploads a saved photo, then points its cloud record at it, adding the record if there is none.
+    private func startUpload(
+        of artwork: Artwork,
+        for child: Child,
+        originalData: Data,
+        sourceType: (extension: String, mime: String),
+        preparedData: Data,
+        context: ModelContext
+    ) {
+        Self.memoryUploadTasks[artwork.id] = Task {
+            defer { Self.memoryUploadTasks[artwork.id] = nil }
+            let previousPaths = [artwork.storagePath, artwork.originalStoragePath].compactMap { $0 }
+            var newPaths: [String] = []
+            var askedToSave = false
+            do {
+                try await supabaseService.ensureChildExists(id: child.id, name: child.name)
+                let originalPath = try await supabaseService.uploadArtwork(
+                    imageData: originalData,
+                    childID: child.id,
+                    contentType: sourceType.mime,
+                    fileExtension: sourceType.extension
+                )
+                newPaths.append(originalPath)
+                let preparedPath = try await supabaseService.uploadArtwork(
+                    imageData: preparedData,
+                    childID: child.id
+                )
+                newPaths.append(preparedPath)
+
+                askedToSave = true
+                var isSaved = false
+                if artwork.storagePath != nil {
+                    isSaved = try await supabaseService.updateArtworkImages(
+                        id: artwork.id,
+                        preparedPath: preparedPath,
+                        originalPath: originalPath
                     )
-                    let preparedPath = try await supabaseService.uploadArtwork(
-                        imageData: preparedData,
-                        childID: child.id
-                    )
+                }
+                if !isSaved {
                     _ = try await supabaseService.insertArtwork(
                         id: artwork.id,
                         childID: child.id,
@@ -172,17 +210,23 @@ final class CaptureViewModel {
                         title: artwork.title,
                         createdAt: artwork.createdAt
                     )
-                    artwork.originalStoragePath = originalPath
-                    artwork.storagePath = preparedPath
-                    Self.sendNote(of: artwork)
-                    artwork.remoteImageURL = try? await supabaseService.signedArtworkURL(path: preparedPath)
-                    try? context.save()
-                    artwork.artworkDescription = try? await supabaseService.describeArtwork(artworkID: artwork.id)
-                } catch {
-                    uploadError = error.localizedDescription
                 }
+                artwork.originalStoragePath = originalPath
+                artwork.storagePath = preparedPath
+                artwork.needsImageSave = false
+                try? context.save()
+                Self.sendNote(of: artwork)
+                artwork.remoteImageURL = try? await supabaseService.signedArtworkURL(path: preparedPath)
+                try? context.save()
+                try? await supabaseService.removeArtworkFiles(paths: previousPaths)
+                artwork.artworkDescription = try? await supabaseService.describeArtwork(artworkID: artwork.id)
+            } catch {
+                // Without a clear answer, the cloud record may already use the new files.
+                if !askedToSave || SupabaseService.wasRefused(error) {
+                    try? await supabaseService.removeArtworkFiles(paths: newPaths)
+                }
+                uploadError = error.localizedDescription
             }
-            Self.memoryUploadTasks[artwork.id] = uploadTask
         }
     }
 
@@ -207,7 +251,6 @@ final class CaptureViewModel {
         let preparedURL = documentsURL.appendingPathComponent(preparedFilename)
         let originalURL = documentsURL.appendingPathComponent(originalFilename)
         let previousLocalPaths = [artwork.localImagePath, artwork.originalLocalImagePath].compactMap { $0 }
-        let previousRemotePaths = [artwork.storagePath, artwork.originalStoragePath].compactMap { $0 }
 
         do {
             try originalData.write(to: originalURL, options: .atomic)
@@ -221,6 +264,7 @@ final class CaptureViewModel {
 
         artwork.localImagePath = preparedFilename
         artwork.originalLocalImagePath = originalFilename
+        artwork.needsImageSave = true
         artwork.artworkDescription = nil
         do {
             try context.save()
@@ -236,53 +280,10 @@ final class CaptureViewModel {
         }
 
         guard let child = artwork.child else { return true }
-        let uploadTask = Task {
-            defer { Self.memoryUploadTasks[artwork.id] = nil }
-            var newPaths: [String] = []
-            do {
-                try await supabaseService.ensureChildExists(id: child.id, name: child.name)
-                let originalPath = try await supabaseService.uploadArtwork(
-                    imageData: originalData,
-                    childID: child.id,
-                    contentType: sourceType.mime,
-                    fileExtension: sourceType.extension
-                )
-                newPaths.append(originalPath)
-                let preparedPath = try await supabaseService.uploadArtwork(
-                    imageData: preparedData,
-                    childID: child.id
-                )
-                newPaths.append(preparedPath)
-                if artwork.storagePath == nil {
-                    _ = try await supabaseService.insertArtwork(
-                        id: artwork.id,
-                        childID: child.id,
-                        storagePath: preparedPath,
-                        originalStoragePath: originalPath,
-                        title: artwork.title,
-                        createdAt: artwork.createdAt
-                    )
-                } else {
-                    try await supabaseService.updateArtworkImages(
-                        id: artwork.id,
-                        preparedPath: preparedPath,
-                        originalPath: originalPath
-                    )
-                }
-                newPaths.removeAll()
-                artwork.originalStoragePath = originalPath
-                artwork.storagePath = preparedPath
-                Self.sendNote(of: artwork)
-                artwork.remoteImageURL = try? await supabaseService.signedArtworkURL(path: preparedPath)
-                try? context.save()
-                try? await supabaseService.removeArtworkFiles(paths: previousRemotePaths)
-                artwork.artworkDescription = try? await supabaseService.describeArtwork(artworkID: artwork.id)
-            } catch {
-                try? await supabaseService.removeArtworkFiles(paths: newPaths)
-                uploadError = error.localizedDescription
-            }
-        }
-        Self.memoryUploadTasks[artwork.id] = uploadTask
+        startUpload(
+            of: artwork, for: child, originalData: originalData, sourceType: sourceType,
+            preparedData: preparedData, context: context
+        )
         return true
     }
 

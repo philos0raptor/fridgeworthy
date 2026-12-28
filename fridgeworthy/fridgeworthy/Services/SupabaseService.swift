@@ -249,16 +249,25 @@ final class SupabaseService {
             .execute()
     }
 
-    func updateArtworkImages(id: UUID, preparedPath: String, originalPath: String) async throws {
-        try await client.from("artworks")
+    /// Returns false when the signed-in account has no such drawing in the cloud.
+    func updateArtworkImages(id: UUID, preparedPath: String, originalPath: String) async throws -> Bool {
+        struct Updated: Decodable { let id: UUID }
+        let rows: [Updated] = try await client.from("artworks")
             .update([
                 "image_url": preparedPath,
                 "original_image_url": originalPath,
                 "description": "",
             ])
             .eq("id", value: id.uuidString)
+            .select("id")
             .execute()
+            .value
+        return !rows.isEmpty
     }
+
+    /// True when the database answered with a refusal, so nothing was saved. Other failures,
+    /// such as a lost connection, leave that unknown.
+    static func wasRefused(_ error: Error) -> Bool { error is PostgrestError }
 
     func removeArtworkFiles(paths: [String]) async throws {
         guard !paths.isEmpty else { return }
