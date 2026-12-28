@@ -209,19 +209,30 @@ def check_daily_memory_persistence() -> None:
     restore = source("ViewModels/RestoreViewModel.swift")
 
     require("saveMemoryImage" in capture, "daily memories need a local-first image save path")
-    require("updateMemoryNote" in capture, "daily memories need one shared editable note")
+    require("updateMemoryNote" in capture, "daily memories need an editable note")
     require("createdAt: date" in capture, "memory photos must use the displayed day")
-    require("title: trimmedNote.isEmpty ? nil : trimmedNote" in capture, "new memory photos must receive the normalized shared note")
-    require("updateArtworkTitle" in service, "shared-note edits must sync through the service boundary")
-    require('"title": title' in service, "artwork inserts must persist the shared note")
+    require("title: DailyNote.stored(note)" in capture, "new memory photos must receive their child's normalized note")
+    require("updateArtworkTitle" in service, "note edits must sync through the service boundary")
+    require('"title": title' in service, "artwork inserts must persist the note")
     require('"created_at":' in service, "artwork inserts must persist the selected day")
-    require("let title: String?" in service, "remote artwork DTOs must decode the shared note")
+    require("let title: String?" in service, "remote artwork DTOs must decode the note")
     require("let createdAt: String" in service, "remote artwork DTOs must decode their creation day")
     require("case createdAt = \"created_at\"" in service, "remote artwork DTOs must map created_at")
     require("title: row.title" in restore, "restored drawings must bring their notes back")
     require("existing.title" not in restore, "restoring must never overwrite a note already on the phone")
     require("guard let createdAt = row.parsedCreatedAt" in restore, "remote records must have a valid calendar day")
     require("createdAt: createdAt" in restore, "new remote records must retain their calendar day")
+
+
+def check_daily_memory_notes() -> None:
+    daily = source("Views/DailyMemoryView.swift")
+
+    require("artworksForDisplayedDate.first?.title" not in daily, "the day screen must not show whichever child's note comes first")
+    require("childID: selectedEntryChild?.id" in daily, "the note on screen must belong to the selected child")
+    require("noteEntry.contains(childID: $0.child?.id" in daily, "saving a note must reach only its own child's drawings")
+    require("note: noteForNewPhoto(of: activeChild, on: targetDate)" in daily, "a new photo must take its own child's note")
+    select = daily.split("onSelect: { id in", 1)[1].split("}", 1)[0]
+    require(select.index("commitCurrentNote()") < select.index("selectedEntryChildID = id"), "typed text must be saved before switching child")
 
 
 def check_daily_memory_view() -> None:
@@ -260,7 +271,7 @@ def check_daily_memory_view() -> None:
     require("saveMemoryImage" in daily, "new draft photos must autosave")
     require("persistPendingImagesIfNeeded()" in daily.split(".onAppear", 1)[1].split(".onChange", 1)[0], "a photo selected before navigation must save when the day screen appears")
     require("onRequestPhoto(displayedDate)" in daily, "adding from an older empty day must keep that displayed date")
-    require("updateMemoryNote" in daily, "shared message edits must persist")
+    require("updateMemoryNote" in daily, "note edits must persist")
     require("onDisappear" in daily, "leaving the entry must commit note changes")
 
 
@@ -346,6 +357,7 @@ def main() -> None:
     check_month_overview()
     check_navigation()
     check_daily_memory_persistence()
+    check_daily_memory_notes()
     check_daily_memory_view()
     check_daily_memory_routing()
     check_settings()

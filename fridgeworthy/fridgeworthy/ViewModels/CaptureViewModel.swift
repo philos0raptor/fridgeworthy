@@ -56,9 +56,8 @@ final class CaptureViewModel {
             return false
         }
 
-        let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
         let artwork = Artwork(
-            title: trimmedNote.isEmpty ? nil : trimmedNote,
+            title: DailyNote.stored(note),
             localImagePath: filename,
             originalLocalImagePath: originalFilename,
             backgroundRemoved: false,
@@ -183,7 +182,7 @@ final class CaptureViewModel {
         }
     }
 
-    /// Replaces one photo while preserving its child, date, ID, and shared memory note.
+    /// Replaces one photo while preserving its child, date, ID, and note.
     func replaceMemoryImage(
         _ photo: PendingArtworkPhoto,
         for artwork: Artwork,
@@ -317,24 +316,21 @@ final class CaptureViewModel {
         return true
     }
 
-    func updateMemoryNote(
-        _ note: String,
-        for artworks: [Artwork],
-        context: ModelContext
-    ) async {
-        let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        let storedNote = trimmedNote.isEmpty ? nil : trimmedNote
-
+    /// Saves one child's note for a day on each of that child's drawings.
+    func updateMemoryNote(_ note: String, for artworks: [Artwork], context: ModelContext) {
+        let storedNote = DailyNote.stored(note)
         for artwork in artworks {
             artwork.title = storedNote
         }
         try? context.save()
 
-        for artwork in artworks where artwork.storagePath != nil {
-            do {
-                try await supabaseService.updateArtworkTitle(id: artwork.id, title: storedNote)
-            } catch {
-                uploadError = error.localizedDescription
+        Task {
+            for artwork in artworks where artwork.storagePath != nil {
+                do {
+                    try await supabaseService.updateArtworkTitle(id: artwork.id, title: storedNote)
+                } catch {
+                    uploadError = error.localizedDescription
+                }
             }
         }
     }

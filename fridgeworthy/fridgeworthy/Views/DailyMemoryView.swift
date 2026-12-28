@@ -22,10 +22,10 @@ struct DailyMemoryView: View {
     @State private var carouselListenerID: String?
     @State private var selectedEntryChildID: UUID?
     @State private var note = ""
-    /// The note as it was opened. Only an edit is written back, so looking at a day never
-    /// copies one child's note over another's.
+    /// The note as it was opened or last saved. Only an edit is written back.
     @State private var loadedNote = ""
-    @State private var noteWasEdited = false
+    /// Whose note `note` holds, which stays right while the screen moves to another child or day.
+    @State private var noteEntry: DailyNote.Entry?
     @State private var isEditingNote = false
     @State private var isPersisting = false
     @State private var deletingPhotoIDs: Set<UUID> = []
@@ -159,24 +159,26 @@ struct DailyMemoryView: View {
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             reconcileSelectedEntryChild()
-            refreshNote()
+            openNote()
             syncPendingCarouselFiles()
-            registerCarouselListener()
             persistPendingImagesIfNeeded()
             processReplacementIfNeeded()
             viewModel.retryUnuploadedMemoryImages(artworksForDisplayedDate, context: modelContext)
         }
         .onChange(of: displayedDate) { _, newDate in
             railDatePosition = calendar.startOfDay(for: newDate)
-            isEditingNote = false
             reconcileSelectedEntryChild()
-            refreshNote()
-            registerCarouselListener()
+            openNote()
             onDisplayedDateChanged(newDate)
+        }
+        .onChange(of: selectedEntryChild?.id) { _, _ in
+            guard noteEntry != displayedEntry else { return }
+            openNote()
         }
         .onChange(of: artworksForDisplayedDate.map(\.id)) { _, _ in
             reconcileSelectedEntryChild()
             if !isEditingNote {
+                commitCurrentNote()
                 refreshNote()
             }
         }
@@ -345,11 +347,11 @@ struct DailyMemoryView: View {
                         .padding(.top, 14)
 
                     ArtworkNoteHostView(
-                        initialNote: artworksForDisplayedDate.first?.title ?? "",
-                        sessionID: noteSessionID,
+                        initialNote: savedNote(for: displayedEntry),
+                        sessionID: displayedEntry.sessionID,
                         fontStyle: memoryFont
                     )
-                        .id("\(noteSessionID)-\(memoryFont)")
+                        .id("\(displayedEntry.sessionID)-\(memoryFont)")
                         .frame(maxWidth: .infinity)
                         .frame(height: isComposingNote ? 148 : 110)
                         .padding(.top, 18)
@@ -380,8 +382,8 @@ struct DailyMemoryView: View {
     private var isComposingNote: Bool { isEditingNote }
     private var cardHeight: CGFloat { isComposingNote ? 210 : 314 }
 
-    private var noteSessionID: String {
-        String(calendar.startOfDay(for: displayedDate).timeIntervalSince1970)
+    private var displayedEntry: DailyNote.Entry {
+        .init(childID: selectedEntryChild?.id, date: displayedDate, calendar: calendar)
     }
 
     private var childSelector: some View {
@@ -392,7 +394,10 @@ struct DailyMemoryView: View {
             orderedChildIDs: orderedChildIDs,
             layout: .compact,
             horizontalInset: 2,
-            onSelect: { id in selectedEntryChildID = id }
+            onSelect: { id in
+                commitCurrentNote()
+                selectedEntryChildID = id
+            }
         )
         .frame(height: 34)
         .accessibilityLabel("Children with artwork on this day")
@@ -501,18 +506,20 @@ struct DailyMemoryView: View {
     private func registerCarouselListener() {
         removeCarouselListener()
         let date = displayedDate
-        let sessionID = noteSessionID
+        let sessionID = displayedEntry.sessionID
         carouselListenerID = BrownfieldMessaging.addListener { message in
             guard let type = message["type"] as? String else { return }
             Task { @MainActor in
                 switch type {
                 case "artworkCarousel:addPhoto":
+                    commitCurrentNote()
                     onRequestPhoto(date)
                 case "artworkCarousel:replacePhoto":
                     guard let idString = message["photoID"] as? String,
                           let id = UUID(uuidString: idString),
                           let artwork = dayArtworks.first(where: { $0.id == id }) else { return }
                     focusedPhotoID = id
+                    commitCurrentNote()
                     onRequestReplace(artwork)
                 case "artworkCarousel:deletePhoto":
                     guard let idString = message["photoID"] as? String,
@@ -561,24 +568,42 @@ struct DailyMemoryView: View {
         self.carouselListenerID = nil
     }
 
+    private func savedNote(for entry: DailyNote.Entry) -> String {
+        entry.note(in: allArtworks.map {
+            .init(childID: $0.child?.id, createdAt: $0.createdAt, note: $0.title)
+        })
+    }
+
+    /// Moves the editor to the child and day on screen, saving anything typed for the last one.
+    private func openNote() {
+        commitCurrentNote()
+        isEditingNote = false
+        refreshNote()
+        registerCarouselListener()
+    }
+
     private func refreshNote() {
-        note = artworksForDisplayedDate.first?.title ?? ""
+        let entry = displayedEntry
+        note = savedNote(for: entry)
         loadedNote = note
-        noteWasEdited = false
+        noteEntry = entry
     }
 
     private func commitCurrentNote() {
-        guard noteWasEdited || note != loadedNote else { return }
-        noteWasEdited = true
-        let currentArtworks = artworksForDisplayedDate
-        let currentNote = note
-        Task {
-            await viewModel.updateMemoryNote(
-                currentNote,
-                for: currentArtworks,
-                context: modelContext
-            )
+        guard let noteEntry, note != loadedNote else { return }
+        let artworks = allArtworks.filter {
+            noteEntry.contains(childID: $0.child?.id, createdAt: $0.createdAt)
         }
+        // A first photo that is still being saved takes the text with it.
+        guard !artworks.isEmpty else { return }
+        loadedNote = note
+        viewModel.updateMemoryNote(note, for: artworks, context: modelContext)
+    }
+
+    /// A new photo joins its own child's note, including text typed but not yet saved.
+    private func noteForNewPhoto(of child: Child, on date: Date) -> String {
+        let entry = DailyNote.Entry(childID: child.id, date: date, calendar: calendar)
+        return entry == noteEntry ? note : savedNote(for: entry)
     }
 
     private func selectDate(_ date: Date) {
@@ -599,7 +624,7 @@ struct DailyMemoryView: View {
                 let photo = pendingImages[0]
                 let saved = await viewModel.saveMemoryImage(
                     photo,
-                    note: note,
+                    note: noteForNewPhoto(of: activeChild, on: targetDate),
                     date: targetDate,
                     child: activeChild,
                     context: modelContext
