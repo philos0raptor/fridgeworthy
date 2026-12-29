@@ -25,7 +25,11 @@ makes it pleasant.
 - [x] **1.4 Strip location data.** Removed before saving and uploading, and when older unsynced
   photos are retried.
 - [ ] **1.4b Clean up older photos.** Originals already in the cloud, or saved on phones by earlier
-  builds, may still contain a location.
+  builds, may still contain a location. Checked the main account on 2026-12-29: of 5 older
+  originals, 2 held exact coordinates and were replaced with cleaned copies the same day. 20 uploads
+  from 2026-10-29 that no drawing uses have no location; they are kept for now, as they may match
+  drawings saved only on a simulator. Still unchecked: the cropped versions of the 5 older drawings,
+  other accounts, and copies on simulators.
 - [x] **1.5 Restore from the cloud.** A new phone or a reinstall used to show an empty app. Plan approved 2026-12-27:
   `docs/superpowers/specs/2026-12-27-cloud-restore-design.md`. All three parts
   (separate accounts and item 1.7; restoring kids, drawings, dates and notes; past wallpapers) are
@@ -65,8 +69,9 @@ makes it pleasant.
   sharing sends the image. App builds from before this share a link that stops working.
 - [x] **1.10c Check file ownership in `generate-wallpaper`.** Fixed 2026-12-26, version 10. It reads
   photos as the signed-in user, so another account's file is refused.
-- [ ] **1.11 Test the whole loop on a real phone:** capture, describe, generate, save,
-  reinstall, restore.
+- [x] **1.11 Test the whole loop on a real phone:** capture, describe, generate, save,
+  reinstall, restore. *Done 2026-12-28 on an iPhone 13 Pro, from `main` at `d7779fe`. After
+  deleting and reinstalling the app, all 8 drawings came back identical, with their notes.*
 
 ## Phase 2: ready to submit
 
