@@ -1,5 +1,4 @@
 import Foundation
-import AuthenticationServices
 import Supabase
 import Observation
 
@@ -31,36 +30,21 @@ final class AuthService {
     }
     #endif
 
-    func signInWithApple(credential: ASAuthorizationAppleIDCredential) async throws {
-        guard let identityToken = credential.identityToken,
-              let tokenString = String(data: identityToken, encoding: .utf8) else {
+    /// Exchanges Apple's identity token for a session. `nonce` is the original one-time code
+    /// whose hash went to Apple; Supabase checks that the two match.
+    func signInWithApple(idToken: Data?, nonce: String) async throws {
+        guard let token = idToken.flatMap({ String(data: $0, encoding: .utf8) }) else {
             throw AuthError.invalidToken
         }
-
-        let session = try await supabase.auth.signInWithIdToken(
-            credentials: .init(
-                provider: .apple,
-                idToken: tokenString
-            )
-        )
-
-        // Upsert profile with name from Apple credential
-        let fullName = [credential.fullName?.givenName, credential.fullName?.familyName]
-            .compactMap { $0 }
-            .joined(separator: " ")
-
-        try await adopt(
-            session,
-            email: credential.email ?? session.user.email,
-            displayName: fullName.isEmpty ? nil : fullName
-        )
+        adopt(try await supabase.auth.signInWithIdToken(
+            credentials: .init(provider: .apple, idToken: token, nonce: nonce)
+        ))
     }
 
     /// Email/password sign-in. Backs the debug sign-in sheet today; the "Use email"
     /// CTA in `SignInView` is the eventual production caller.
     func signInWithEmail(email: String, password: String) async throws {
-        let session = try await supabase.auth.signIn(email: email, password: password)
-        try await adopt(session, email: session.user.email, displayName: nil)
+        adopt(try await supabase.auth.signIn(email: email, password: password))
     }
 
     /// Creates an account, then signs in to obtain a session.
@@ -74,16 +58,10 @@ final class AuthService {
         try await signInWithEmail(email: email, password: password)
     }
 
-    /// Shared post-authentication work for every sign-in path.
-    private func adopt(_ session: Session, email: String?, displayName: String?) async throws {
+    /// Shared by every sign-in path. The database creates the profile when the account is made.
+    private func adopt(_ session: Session) {
         currentUserID = session.user.id
         isAuthenticated = true
-
-        try await SupabaseService.shared.upsertProfile(
-            id: session.user.id,
-            email: email,
-            displayName: displayName
-        )
     }
 
     func signOut() async {

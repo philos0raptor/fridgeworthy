@@ -10,6 +10,9 @@ struct SignInView: View {
     @Environment(AuthService.self) private var authService
     @State private var entryMode: AuthEntryMode = .newParent
     @State private var errorMessage: String?
+    @State private var isSigningIn = false
+    /// The original one-time code for the attempt in progress.
+    @State private var pendingNonce: String?
 
     #if DEBUG
     @State private var showDebugEmailSignIn = false
@@ -112,17 +115,10 @@ struct SignInView: View {
                     .lineSpacing(3)
                     .frame(maxWidth: 300)
 
-                #if DEBUG
-                Text("Sign in with email to upload artwork and generate wallpapers.")
-                    .font(FW.Font.keepsake(15))
-                    .italic()
-                    .foregroundStyle(FW.Color.onboardingInk)
-                #else
                 Text("Continue with Apple to open your fridge.")
                     .font(FW.Font.keepsake(15))
                     .italic()
                     .foregroundStyle(FW.Color.onboardingInk)
-                #endif
             }
         }
     }
@@ -151,13 +147,22 @@ struct SignInView: View {
             .foregroundStyle(FW.Color.onboardingInk)
 
             appleAction
+            .opacity(isSigningIn ? 0.5 : 1)
             .frame(height: 58)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .shadow(color: FW.Color.ink.opacity(0.16), radius: 12, y: 8)
 
             #if DEBUG
-            Button("Sign in with email for testing") {
-                showDebugEmailSignIn = true
+            HStack(spacing: 16) {
+                Button("Preview without signing in") {
+                    errorMessage = nil
+                    authService.continueWithoutAuthentication()
+                }
+                .accessibilityHint("Prototype only: artwork and wallpapers in preview mode stay on this device")
+
+                Button("Use a test email") {
+                    showDebugEmailSignIn = true
+                }
             }
             .font(FW.Font.caption(14, weight: .medium))
             #endif
@@ -181,52 +186,48 @@ struct SignInView: View {
                 .frame(width: 126, height: 5)
                 .padding(.top, 3)
         }
+        .disabled(isSigningIn)
     }
 
-    @ViewBuilder
     private var appleAction: some View {
-        #if DEBUG
-        Button {
-            errorMessage = nil
-            authService.continueWithoutAuthentication()
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "eye")
-                    .font(.system(size: 24, weight: .medium))
-                Text("Preview without signing in")
-                    .font(.system(size: 23, weight: .medium))
-            }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.black)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Prototype only: artwork and wallpapers in preview mode stay on this device")
-        #else
         SignInWithAppleButton(.continue) { request in
-            request.requestedScopes = [.email, .fullName]
+            errorMessage = nil
+            let nonce = AppleSignIn.makeNonce()
+            pendingNonce = nonce
+            request.requestedScopes = [.email]
+            request.nonce = AppleSignIn.hash(nonce)
         } onCompletion: { result in
             handleAppleSignIn(result)
         }
         .signInWithAppleButtonStyle(.black)
-        #endif
     }
 
     private func handleAppleSignIn(_ result: Result<ASAuthorization, any Error>) {
+        let nonce = pendingNonce
+        pendingNonce = nil
+
         switch result {
         case .success(let authorization):
-            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential else {
+            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                  let nonce else {
+                errorMessage = AppleSignIn.message(for: AuthError.invalidToken)
                 return
             }
-            Task {
-                do {
-                    try await authService.signInWithApple(credential: credential)
-                } catch {
-                    errorMessage = error.localizedDescription
-                }
-            }
+            openAccount(idToken: credential.identityToken, nonce: nonce)
         case .failure(let error):
-            errorMessage = error.localizedDescription
+            errorMessage = AppleSignIn.message(for: error)
+        }
+    }
+
+    private func openAccount(idToken: Data?, nonce: String) {
+        isSigningIn = true
+        Task {
+            do {
+                try await authService.signInWithApple(idToken: idToken, nonce: nonce)
+            } catch {
+                errorMessage = AppleSignIn.message(for: error)
+            }
+            isSigningIn = false
         }
     }
 }

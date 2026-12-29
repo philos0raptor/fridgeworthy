@@ -14,10 +14,11 @@ makes it pleasant.
 
 - [x] **1.1 Resume the Supabase project.** Resumed 2026-12-26.
 - [ ] **1.1b Stop it pausing again.** Move it to a plan that does not pause before launch.
-- [ ] **1.2 Make Sign in with Apple real.** The Debug button skips authentication. The Release
-  path has no Sign in with Apple entitlement file in the repo, and the Apple provider is turned
-  off with no client ID in the live Supabase project. Done when a real Apple ID signs
-  in on a device and a `profiles` row appears. *(code)*
+- [ ] **1.2 Make Sign in with Apple real.** App part built 2026-12-28 and tested against a local
+  stand-in server. Plan: `docs/superpowers/specs/2026-12-28-sign-in-with-apple-design.md`. **Don't
+  merge it until a paid Apple Developer membership is confirmed:** the current signing profile lacks
+  the permission, so iPhone builds fail. The Apple and Supabase settings are still to do. Done when a
+  real Apple Account signs in on a device and a `profiles` row appears.
 - [x] **1.3 Shrink images before saving and uploading.** Prepared images are now JPEGs of at most
   3 MB and 2560 px. The same photo went from 22 MB to 1.6 MB.
 - [x] **1.3b Deploy the updated `describe-artwork`.** Live as version 6 on 2026-12-26, including

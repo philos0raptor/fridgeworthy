@@ -146,6 +146,12 @@ def check_authentication() -> None:
     require(sign_in.count("FW.Color.onboardingInk") >= 7, "onboarding text and artwork must use the deep-green ink")
     require(sign_in.count("renderingMode(.template)") >= 2, "fridge and signature drawings must support deep-green tinting")
     require(".signInWithAppleButtonStyle(.black)" in sign_in, "Apple's system button must retain an approved appearance")
+    apple_button = sign_in[: sign_in.index("SignInWithAppleButton")]
+    require(apple_button.count("#if DEBUG") == apple_button.count("#endif"), "debug builds must show the real Apple button")
+    require("requestedScopes = [.email]" in sign_in, "sign-in must not ask for the parent's name")
+    require("request.nonce = AppleSignIn.hash(" in sign_in, "Apple must receive the hashed one-time code")
+    require("nonce: nonce" in auth_service, "Supabase must receive the original one-time code")
+    require("upsertProfile" not in auth_service, "the database trigger creates profiles; the app must not rewrite them")
 
 
 def check_month_overview() -> None:

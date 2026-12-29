@@ -21,18 +21,6 @@ final class SupabaseService {
             .value
     }
 
-    // MARK: - Profiles
-
-    func upsertProfile(id: UUID, email: String?, displayName: String?) async throws {
-        try await client.from("profiles")
-            .upsert([
-                "id": id.uuidString,
-                "email": email ?? "",
-                "display_name": displayName ?? "",
-            ])
-            .execute()
-    }
-
     // MARK: - Children
 
     func fetchChildren() async throws -> [ChildDTO] {
