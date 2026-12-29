@@ -75,6 +75,11 @@ makes it pleasant.
 - [x] **1.11 Test the whole loop on a real phone:** capture, describe, generate, save,
   reinstall, restore. *Done 2026-12-28 on an iPhone 13 Pro, from `main` at `d7779fe`. After
   deleting and reinstalling the app, all 8 drawings came back identical, with their notes.*
+- [x] **1.12 Stop describing every photo.** Removed from the app 2026-12-29. Each saved or replaced
+  photo made a paid Claude call, but neither the app nor `generate-wallpaper` used the result. Saving
+  and replacing were tested against a local stand-in server. `describe-artwork` is still deployed, so
+  installed builds from before this keep calling it, and descriptions can return if search or
+  captions need them.
 
 ## Phase 2: ready to submit
 
