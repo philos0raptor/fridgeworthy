@@ -4,6 +4,7 @@ import reactnativeartworkbrownfield
 
 @main
 struct FridgeworthyApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage("fridgeTheme") private var fridgeTheme = "system"
     @State private var authService = AuthService()
     @State private var revenueCatService = RevenueCatService()
