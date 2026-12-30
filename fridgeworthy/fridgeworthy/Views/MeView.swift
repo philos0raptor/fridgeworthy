@@ -20,6 +20,7 @@ struct MeView: View {
     @State private var newChildName = ""
     @State private var childrenViewModel = ChildrenViewModel()
     @Environment(RestoreViewModel.self) private var restoreViewModel
+    @Environment(AccountDeletionViewModel.self) private var deletionViewModel
     @State private var childToEdit: Child?
     @State private var showEditChild = false
     @State private var showDeleteChild = false
@@ -153,14 +154,24 @@ struct MeView: View {
                     }
                 }
 
-                Button(role: .destructive) {
-                    Task { await authService.signOut() }
-                } label: {
-                    Text("Sign Out")
-                        .font(FW.Font.body(14, weight: .medium))
-                        .foregroundStyle(FW.Color.muted)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
+                VStack(spacing: 0) {
+                    Button(role: .destructive) {
+                        Task { await authService.signOut() }
+                    } label: {
+                        accountLabel("Sign Out")
+                    }
+
+                    // The Debug preview has no account.
+                    if let accountID = authService.currentUserID {
+                        Button {
+                            deletionViewModel.open(
+                                accountID: accountID,
+                                hasCheckedCloud: restoreViewModel.hasEverChecked
+                            )
+                        } label: {
+                            accountLabel("Delete account")
+                        }
+                    }
                 }
                 .buttonStyle(.plain)
             }
@@ -306,6 +317,14 @@ struct MeView: View {
                 .font(FW.Font.caption(12))
                 .foregroundStyle(FW.Color.muted)
         }
+    }
+
+    private func accountLabel(_ title: String) -> some View {
+        Text(title)
+            .font(FW.Font.body(14, weight: .medium))
+            .foregroundStyle(FW.Color.muted)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
     }
 
     private func themeMenuOption(_ title: String, asset: String, value: String) -> some View {

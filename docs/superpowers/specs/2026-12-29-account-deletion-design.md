@@ -1,6 +1,6 @@
 # Delete my account: plan for review
 
-Status: **approved 2026-12-29. Part 1 is built and passes its offline tests, but is not live**. Covers
+Status: **approved 2026-12-29. Parts 1 and 2 are built and tested offline, but nothing is live**. Covers
 working-list item 2.1. The new upload rule has not run on a real database yet.
 
 ## What a parent should get
@@ -80,7 +80,8 @@ Two small fixes close the gaps in the table above:
 **Where.** A quiet "Delete account" row below Sign Out. It is hidden in the Debug preview, which has no
 account.
 
-**What it says.** A new screen, then one last confirmation:
+**What it says.** A new full screen. The parent holds the button for about 3 seconds while the drawings
+leave the fridge one by one; letting go puts them all back and sends nothing:
 
 ```
   Delete your account?
@@ -98,12 +99,12 @@ account.
   On other phones, delete the app to remove its copy.
   We can't undo this or bring anything back.
 
-  [ Delete account ]          [ Keep my account ]
-
-        then:  "Delete everything?"   Delete / Cancel
+  [ Hold to delete account ]
+  [ Keep my account ]
 ```
 
-This is a new screen, so try it in Claude design before I build it.
+VoiceOver, Switch Control and Voice Control can't easily hold, so for them the button is a tap, then
+"Delete everything?" with Delete / Cancel. With Reduce Motion on, things fade instead of moving.
 
 **What it does.**
 
@@ -176,7 +177,7 @@ in this order: the migration, the two functions, the throwaway-account test, the
 ## Calls I made for you to check
 
 - Deletion is immediate, with no undo period.
-- One warning screen and one confirmation. No typing "DELETE" and no emailed code.
+- One warning screen, and a 3-second hold as the confirmation. No typing "DELETE" and no emailed code.
 - If any file can't be deleted, the account stays until a retry succeeds, rather than leaving a child's
   photo behind with no owner.
 - The app's theme and font choices stay on the phone, since they aren't tied to the account.

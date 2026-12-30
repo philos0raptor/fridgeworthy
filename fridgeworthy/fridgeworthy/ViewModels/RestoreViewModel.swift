@@ -68,6 +68,20 @@ final class RestoreViewModel {
         }
     }
 
+    /// Stops and waits, so no photo can still be written to the phone.
+    func stop() async {
+        let running = task
+        open(nil)
+        await running?.value
+    }
+
+    /// As if this account had never been restored here.
+    static func forget(_ accountID: UUID) {
+        let others = (UserDefaults.standard.stringArray(forKey: checkedAccountsKey) ?? [])
+            .filter { $0 != accountID.uuidString }
+        UserDefaults.standard.set(others, forKey: checkedAccountsKey)
+    }
+
     /// Checks again, or waits for the check that is already running.
     func refresh() async {
         start()

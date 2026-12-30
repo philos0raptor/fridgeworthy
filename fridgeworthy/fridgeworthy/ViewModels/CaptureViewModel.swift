@@ -107,6 +107,15 @@ final class CaptureViewModel {
         for task in noteTasks.values { task.cancel() }
     }
 
+    /// Stops every upload and note, and waits until none can still write to the cloud.
+    static func stopAllUploads() async {
+        cancelUploads()
+        // An upload that had just finished may have started sending its note.
+        for task in Array(memoryUploadTasks.values) { await task.value }
+        for task in noteTasks.values { task.cancel() }
+        for task in Array(noteTasks.values) { await task.value }
+    }
+
     /// Stops these uploads and waits until none can still write to the cloud.
     static func stopUploads(for artworkIDs: [UUID]) async {
         let tasks = artworkIDs.compactMap { memoryUploadTasks[$0] }

@@ -7,6 +7,8 @@ struct SignInView: View {
         case returningParent
     }
 
+    /// Where the fridge is on screen, for the account deletion screen to shrink into.
+    @Binding var fridgeFrame: CGRect
     @Environment(AuthService.self) private var authService
     @State private var entryMode: AuthEntryMode = .newParent
     @State private var errorMessage: String?
@@ -54,9 +56,8 @@ struct SignInView: View {
             .resizable()
             .scaledToFit()
             .foregroundStyle(FW.Color.onboardingInk)
-            .scaleEffect(1.55)
-            .frame(width: 90, height: 90)
-            .clipped()
+            .frame(height: 84)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { fridgeFrame = $0 }
             .frame(height: 108)
         #if DEBUG
         .onLongPressGesture(minimumDuration: 1.5) {

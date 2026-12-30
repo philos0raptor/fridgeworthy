@@ -85,9 +85,9 @@ makes it pleasant.
 ## Phase 2: ready to submit
 
 - [ ] **2.1 Account deletion in the app.** Apple requires it for apps with accounts. *(seen)* Plan
-  approved 2026-12-29: `docs/superpowers/specs/2026-12-29-account-deletion-design.md`. The server part
-  is built and passes offline tests. Still to do: the warning screen and app part, then going live
-  (migration 011, `delete-account`, `generate-wallpaper`) and a test with a throwaway account.
+  approved 2026-12-29: `docs/superpowers/specs/2026-12-29-account-deletion-design.md`. The server
+  and app parts are built and pass offline tests. Still to do: going live (migration 011,
+  `delete-account`, `generate-wallpaper`) and a test with a throwaway account.
 - [ ] **2.2 Terms and Privacy Policy.** Both links do nothing. This app stores children's names
   and artwork, so get the policy reviewed properly. *(seen)*
 - [ ] **2.3 App icon.** The icon set has no images. *(code)*
