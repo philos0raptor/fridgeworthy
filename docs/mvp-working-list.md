@@ -44,8 +44,11 @@ makes it pleasant.
   replacement that failed to upload was never retried, so the cloud kept the old photo. It is now
   retried at launch, when its day is opened and before a wallpaper is made. Replacements that failed
   in earlier builds can't be detected; replacing the photo again fixes them.
-- [ ] **1.7 Sync child edits and deletes.** Built 2026-12-27 and tested against a local stand-in
-  server. Migration 010, which it needs, went live on 2026-12-27.
+- [x] **1.7 Sync child edits and deletes.** Built 2026-12-27; migration 010 went live the same day.
+  Tested on an iPhone against the live project on 2026-12-29 with a made-up child: adding, renaming,
+  recoloring and deleting all synced, and the delete removed the child's drawing and both photo
+  files and nothing else. That child had no wallpaper, so deleting wallpapers is only tested against
+  a local stand-in server.
 - [x] **1.7b Keep accounts apart on one phone.** Built 2026-12-27. Each account has its own local
   store. The older shared store goes to the first account that signs in.
 - [x] **1.8 Get the live wallpaper version onto `main`.** Merged 2026-12-27.
@@ -72,6 +75,11 @@ makes it pleasant.
 - [x] **1.11 Test the whole loop on a real phone:** capture, describe, generate, save,
   reinstall, restore. *Done 2026-12-28 on an iPhone 13 Pro, from `main` at `d7779fe`. After
   deleting and reinstalling the app, all 8 drawings came back identical, with their notes.*
+- [x] **1.12 Stop describing every photo.** Removed from the app 2026-12-29. Each saved or replaced
+  photo made a paid Claude call, but neither the app nor `generate-wallpaper` used the result. Saving
+  and replacing were tested against a local stand-in server. `describe-artwork` is still deployed, so
+  installed builds from before this keep calling it, and descriptions can return if search or
+  captions need them.
 
 ## Phase 2: ready to submit
 

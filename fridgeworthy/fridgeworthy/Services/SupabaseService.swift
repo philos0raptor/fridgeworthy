@@ -274,14 +274,6 @@ final class SupabaseService {
         _ = try await client.storage.from("artworks").remove(paths: paths)
     }
 
-    func describeArtwork(artworkID: UUID) async throws -> String {
-        let response: DescribeArtworkResponse = try await client.functions.invoke(
-            "describe-artwork",
-            options: .init(body: ["artwork_id": artworkID.uuidString])
-        )
-        return response.description
-    }
-
     // MARK: - Wallpaper Generation
 
     /// Starts a wallpaper generation job.
@@ -460,16 +452,6 @@ struct WallpaperStatusDTO: Codable, Sendable {
         case id, status
         case imageURL = "image_url"
         case errorMessage = "error_message"
-    }
-}
-
-struct DescribeArtworkResponse: Codable, Sendable {
-    let artworkID: UUID
-    let description: String
-
-    enum CodingKeys: String, CodingKey {
-        case artworkID = "artwork_id"
-        case description
     }
 }
 

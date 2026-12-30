@@ -15,8 +15,6 @@ final class CaptureViewModel {
     var showBeforeAfter = false
     var errorMessage: String?
     var uploadError: String?
-    /// Set when the AI description call fails. Non-blocking: the artwork still saved.
-    var descriptionError: String?
 
     private let preparationService = ArtworkPreparationService()
     private var processingImage: UIImage?
@@ -94,12 +92,6 @@ final class CaptureViewModel {
                 artwork.storagePath = storagePath
                 Self.sendNote(of: artwork)
                 artwork.remoteImageURL = try await supabaseService.signedArtworkURL(path: storagePath)
-
-                do {
-                    artwork.artworkDescription = try await supabaseService.describeArtwork(artworkID: artwork.id)
-                } catch {
-                    descriptionError = error.localizedDescription
-                }
             } catch {
                 uploadError = error.localizedDescription
             }
@@ -219,7 +211,6 @@ final class CaptureViewModel {
                 artwork.remoteImageURL = try? await supabaseService.signedArtworkURL(path: preparedPath)
                 try? context.save()
                 try? await supabaseService.removeArtworkFiles(paths: previousPaths)
-                artwork.artworkDescription = try? await supabaseService.describeArtwork(artworkID: artwork.id)
             } catch {
                 // Without a clear answer, the cloud record may already use the new files.
                 if !askedToSave || SupabaseService.wasRefused(error) {
@@ -490,20 +481,6 @@ final class CaptureViewModel {
             artwork.remoteImageURL = try? await supabaseService.signedArtworkURL(path: storagePath)
             try? context.save()
             pendingArtwork = nil
-
-            // Fire AI description in background (non-blocking)
-            let artworkID = artwork.id
-            Task.detached { @MainActor in
-                do {
-                    artwork.artworkDescription = try await self.supabaseService.describeArtwork(artworkID: artworkID)
-                } catch {
-                    // Not fatal — the artwork is saved either way. But a swallowed failure
-                    // here leaves `description` null, and generate-wallpaper then falls back
-                    // to "colorful children's drawing" for every prompt, which looks like
-                    // mediocre output rather than a broken call.
-                    self.descriptionError = error.localizedDescription
-                }
-            }
 
             isUploading = false
             return true
