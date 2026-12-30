@@ -28,6 +28,7 @@ struct MainTabView: View {
     @State private var photoTargetChild: Child?
     @State private var isMemoryNoteFocused = false
     @Environment(RestoreViewModel.self) private var restoreViewModel
+    @Environment(AccountDeletionViewModel.self) private var deletionViewModel
     @Query(sort: \Child.createdAt) private var children: [Child]
 
     private var cameraAvailable: Bool {
@@ -97,6 +98,11 @@ struct MainTabView: View {
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
+        }
+        .onChange(of: deletionViewModel.stage == nil) { _, isClosed in
+            // Settings slides away to show the deletion screen, and back when the parent keeps
+            // their account.
+            showSettingsSheet = isClosed && deletionViewModel.returnsToSettings
         }
         .sheet(isPresented: $showHandUpArt, onDismiss: {
             if let date = handUpCaptureDate {

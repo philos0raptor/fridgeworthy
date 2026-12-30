@@ -11,6 +11,66 @@ final class SupabaseService {
         client = SupabaseClient(supabaseURL: AppConfig.supabaseURL, supabaseKey: AppConfig.supabaseAnonKey)
     }
 
+    // MARK: - Account
+
+    /// Whose sign-in is saved on this phone, even if it has expired.
+    var savedAccountID: UUID? { client.auth.currentSession?.user.id }
+
+    /// The last sign-in used to ask for a deletion. The library forgets a sign-in as soon as the
+    /// server refuses to renew it, but it still works for up to an hour, long enough to confirm
+    /// a deletion whose reply was lost.
+    private var deletionSession: Session?
+
+    /// Deletes the signed-in account and everything it has in the cloud. Returns only when the
+    /// server confirms it. `willAsk` runs just before the request goes out.
+    func deleteAccount(id: UUID, willAsk: () -> Void) async throws(AccountDeletionPolicy.Failure) {
+        let saved = client.auth.currentSession ?? deletionSession
+        let session: Session
+        do {
+            session = try await client.auth.refreshSession()
+        } catch {
+            guard Self.wasRefusedSignIn(error) else { throw .notSent }
+            guard let saved, saved.expiresAt > Date.now.timeIntervalSince1970 else { throw .signInExpired }
+            session = saved
+        }
+        guard session.user.id == id else { throw .signInExpired }
+        deletionSession = session
+
+        willAsk()
+        do {
+            let reply: DeleteAccountReply = try await client.functions.invoke(
+                "delete-account",
+                options: .init(headers: ["Authorization": "Bearer \(session.accessToken)"])
+            )
+            guard reply.deleted else { throw AccountDeletionPolicy.Failure.noAnswer }
+            deletionSession = nil
+        } catch let error as URLError where AccountDeletionPolicy.neverSent(error.code) {
+            throw .notSent
+        } catch FunctionsError.httpError(code: 401, _) {
+            throw .signInExpired
+        } catch {
+            throw .noAnswer
+        }
+    }
+
+    private static func wasRefusedSignIn(_ error: Error) -> Bool {
+        switch error {
+        case Auth.AuthError.sessionMissing: true
+        case Auth.AuthError.api(_, _, _, let response):
+            AccountDeletionPolicy.isRefusal(statusCode: response.statusCode)
+        default: false
+        }
+    }
+
+    /// Finished wallpapers across all the account's children.
+    func countWallpapers() async throws -> Int {
+        try await client.from("wallpapers")
+            .select("id", head: true, count: .exact)
+            .eq("status", value: "complete")
+            .execute()
+            .count ?? 0
+    }
+
     // MARK: - Style Templates
 
     func fetchStyleTemplates() async throws -> [StyleTemplateDTO] {
@@ -333,6 +393,7 @@ final class SupabaseService {
     }
 }
 
+private nonisolated struct DeleteAccountReply: Decodable { let deleted: Bool }
 private struct FileRemovalError: Error {}
 private struct FamilyFetchError: Error {}
 

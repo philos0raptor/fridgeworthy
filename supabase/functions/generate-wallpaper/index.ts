@@ -215,14 +215,19 @@ async function renderWallpaper(
     if (uploadError) throw new Error(`Could not store wallpaper: ${uploadError.message}`);
 
     const { data: publicURL } = supabase.storage.from("wallpapers").getPublicUrl(storagePath);
-    const { error: updateError } = await supabase.from("wallpapers").update({
+    const { data: saved, error: updateError } = await supabase.from("wallpapers").update({
       status: "complete",
       image_url: publicURL.publicUrl,
       completed_at: new Date().toISOString(),
       generation_input_tokens: result.usage?.input_tokens ?? null,
       generation_output_tokens: result.usage?.output_tokens ?? null,
-    }).eq("id", wallpaperID);
+    }).eq("id", wallpaperID).select("id");
     if (updateError) throw new Error(`Could not finish wallpaper: ${updateError.message}`);
+    if (!saved.length) {
+      // The child or account was deleted while this was uploading, so nothing points to the file.
+      const { error: cleanupError } = await supabase.storage.from("wallpapers").remove([storagePath]);
+      if (cleanupError) console.error("Could not remove an unused wallpaper:", cleanupError.message);
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : "Generation failed";
     await supabase.from("wallpapers").update({

@@ -76,6 +76,7 @@ final class AuthService {
 
     /// Shared post-authentication work for every sign-in path.
     private func adopt(_ session: Session, email: String?, displayName: String?) async throws {
+        AccountDeletionRecord.signedIn(session.user.id)
         currentUserID = session.user.id
         isAuthenticated = true
 

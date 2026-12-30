@@ -27,7 +27,7 @@ final class ChildrenViewModel {
         let previous = saveTasks[id]
         saveTasks[id] = Task {
             await previous?.value
-            guard child.modelContext != nil, child.needsCloudSave else { return }
+            guard !Task.isCancelled, child.modelContext != nil, child.needsCloudSave else { return }
             let name = child.name.trimmingCharacters(in: .whitespacesAndNewlines)
             let color = child.colorIndex
             guard !name.isEmpty else { return }
@@ -49,6 +49,13 @@ final class ChildrenViewModel {
                 return
             }
         }
+    }
+
+    /// Stops every save and waits until none can still write to the cloud.
+    static func stopSaves() async {
+        let tasks = Array(saveTasks.values)
+        for task in tasks { task.cancel() }
+        for task in tasks { await task.value }
     }
 
     static func saveWaiting(accountID: UUID, context: ModelContext) {

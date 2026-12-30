@@ -7,6 +7,8 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var restoreViewModel = RestoreViewModel()
+    @State private var deletionViewModel = AccountDeletionViewModel()
+    @State private var signInFridge = CGRect.zero
     @State private var hasRestoredSession = false
     @State private var restoredAuthenticatedSession = false
     @State private var showsEntryOverlay = true
@@ -30,6 +32,12 @@ struct RootView: View {
         debugSkipAuth ? .preview : authService.storeOwner
     }
 
+    /// Changes when the account does, or when a cancelled deletion lets syncing start again.
+    private struct SyncID: Equatable {
+        let owner: LocalStoreOwner?
+        let resumeCount: Int
+    }
+
     var body: some View {
         ZStack {
             if let storeOwner {
@@ -39,18 +47,29 @@ struct RootView: View {
                     .id(storeOwner)
                     .environment(restoreViewModel)
                     .allowsHitTesting(!showsEntryOverlay || debugSkipAuth)
-                    .accessibilityHidden(showsEntryOverlay && !debugSkipAuth)
+                    .accessibilityHidden((showsEntryOverlay && !debugSkipAuth) || deletionViewModel.stage != nil)
             }
 
             if showsEntryOverlay && !debugSkipAuth {
                 entryOverlay
                     .transition(.opacity)
                     .allowsHitTesting(!authService.isAuthenticated)
-                    .accessibilityHidden(authService.isAuthenticated)
+                    .accessibilityHidden(authService.isAuthenticated || deletionViewModel.stage != nil)
             }
         }
+        // Exactly the screen's size, even when the sign-in screen is taller than a small phone.
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+        .overlay {
+            if deletionViewModel.stage != nil {
+                AccountDeletionView(signInFridge: signInFridge)
+                    .environment(restoreViewModel)
+                    .transition(.opacity)
+            }
+        }
+        .environment(deletionViewModel)
         .statusBarHidden(true)
         .task {
+            await AccountDeletionViewModel.finishErasing(authService: authService)
             await authService.restoreSession()
             restoredAuthenticatedSession = authService.isAuthenticated
             hasRestoredSession = true
@@ -58,6 +77,7 @@ struct RootView: View {
                 revealProgress = 1
                 showsEntryOverlay = false
             }
+            deletionViewModel.resumeUnfinished(signedInAs: authService.currentUserID)
             if authService.isAuthenticated, let userID = authService.currentUserID {
                 ensureLocalProfile(userID: userID)
                 await revenueCatService.checkSubscriptionStatus()
@@ -100,7 +120,7 @@ struct RootView: View {
             // An upload still running would otherwise continue as the next account.
             if previous != nil { CaptureViewModel.cancelUploads() }
         }
-        .task(id: storeOwner) {
+        .task(id: SyncID(owner: storeOwner, resumeCount: deletionViewModel.resumeCount)) {
             restoreViewModel.open(storeOwner)
             guard case .account(let accountID) = storeOwner else { return }
             let context = AccountStores.container(for: .account(accountID)).mainContext
@@ -128,7 +148,7 @@ struct RootView: View {
                     .mask(SignInDirectionalWarp(progress: revealProgress))
             }
         } else {
-            SignInView()
+            SignInView(fridgeFrame: $signInFridge)
         }
     }
 
